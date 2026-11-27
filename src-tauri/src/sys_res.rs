@@ -2,7 +2,7 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sysinfo::{
     CpuRefreshKind, MemoryRefreshKind, Networks, ProcessRefreshKind, ProcessesToUpdate, System,
 };
@@ -41,6 +41,10 @@ struct NetPrev {
     at: Instant,
 }
 
+/// 进程表要逐个 `GetProcessTimes`。每 2 秒扫一次大约占掉十分之一个核，
+/// 而环上的应用占比不需要那么密。整机 CPU / 内存 / 网速仍跟着前端轮询走。
+const PROCESS_REFRESH_EVERY: Duration = Duration::from_secs(10);
+
 /// 面板活多久，这份采样器就活多久。CPU% 是两次读数的差，基线留在这里，
 /// 轮询间隔（前端 2s）本身就大于 sysinfo 要求的最小窗口。
 struct Sampler {
@@ -49,6 +53,7 @@ struct Sampler {
     cpu_ready: bool,
     networks: Networks,
     net_prev: Option<NetPrev>,
+    last_process_refresh: Option<Instant>,
 }
 
 static SAMPLER: Mutex<Option<Sampler>> = Mutex::new(None);
@@ -67,28 +72,45 @@ impl Sampler {
             cpu_ready: false,
             networks: Networks::new_with_refreshed_list(),
             net_prev: None,
+            last_process_refresh: None,
         }
     }
 
-    fn refresh_light(&mut self) {
+    fn refresh_overview(&mut self) {
         self.sys
             .refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
         self.sys
             .refresh_cpu_specifics(CpuRefreshKind::nothing().with_cpu_usage());
+    }
+
+    fn refresh_processes(&mut self) {
         self.sys.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
             panel_process_refresh(),
         );
+        self.last_process_refresh = Some(Instant::now());
+    }
+
+    fn processes_due(&self) -> bool {
+        match self.last_process_refresh {
+            Some(at) => at.elapsed() >= PROCESS_REFRESH_EVERY,
+            None => true,
+        }
     }
 
     fn refresh_for_reading(&mut self) {
-        self.refresh_light();
-        if self.cpu_ready {
+        self.refresh_overview();
+        let prime = !self.cpu_ready;
+        if prime || self.processes_due() {
+            self.refresh_processes();
+        }
+        if !prime {
             return;
         }
         std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
-        self.refresh_light();
+        self.refresh_overview();
+        self.refresh_processes();
         self.cpu_ready = true;
     }
 
