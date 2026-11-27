@@ -3,7 +3,9 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
-use sysinfo::{Networks, ProcessesToUpdate, System};
+use sysinfo::{
+    CpuRefreshKind, MemoryRefreshKind, Networks, ProcessRefreshKind, ProcessesToUpdate, System,
+};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SysResAppDto {
@@ -39,7 +41,90 @@ struct NetPrev {
     at: Instant,
 }
 
-static NET_PREV: Mutex<Option<NetPrev>> = Mutex::new(None);
+/// 面板活多久，这份采样器就活多久。CPU% 是两次读数的差，基线留在这里，
+/// 轮询间隔（前端 2s）本身就大于 sysinfo 要求的最小窗口。
+struct Sampler {
+    sys: System,
+    /// 第一次的旧值是 0，差出来的是「开机至今」而不是一小段窗口。暖机后再读一次。
+    cpu_ready: bool,
+    networks: Networks,
+    net_prev: Option<NetPrev>,
+}
+
+static SAMPLER: Mutex<Option<Sampler>> = Mutex::new(None);
+
+/// 环上只用进程名、工作集、CPU%。
+/// `refresh_processes` 的默认还会为每个进程读 exe 和磁盘计数；再配上每次 `System::new()`，
+/// 这两项会在每一拍里对全机进程重做一遍。
+fn panel_process_refresh() -> ProcessRefreshKind {
+    ProcessRefreshKind::nothing().with_memory().with_cpu()
+}
+
+impl Sampler {
+    fn new() -> Self {
+        Self {
+            sys: System::new(),
+            cpu_ready: false,
+            networks: Networks::new_with_refreshed_list(),
+            net_prev: None,
+        }
+    }
+
+    fn refresh_light(&mut self) {
+        self.sys
+            .refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        self.sys
+            .refresh_cpu_specifics(CpuRefreshKind::nothing().with_cpu_usage());
+        self.sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            panel_process_refresh(),
+        );
+    }
+
+    fn refresh_for_reading(&mut self) {
+        self.refresh_light();
+        if self.cpu_ready {
+            return;
+        }
+        std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
+        self.refresh_light();
+        self.cpu_ready = true;
+    }
+
+    /// 相对上次采样的上下行速率（B/s）。首次返回 0。
+    fn net_rates(&mut self) -> (f64, f64) {
+        self.networks.refresh(false);
+        let mut rx: u64 = 0;
+        let mut tx: u64 = 0;
+        for (name, data) in &self.networks {
+            if skip_iface(name) {
+                continue;
+            }
+            rx = rx.saturating_add(data.total_received());
+            tx = tx.saturating_add(data.total_transmitted());
+        }
+        let now = Instant::now();
+        let rates = if let Some(prev) = self.net_prev.as_ref() {
+            let dt = now.duration_since(prev.at).as_secs_f64().max(0.05);
+            let down = if rx >= prev.rx {
+                (rx - prev.rx) as f64 / dt
+            } else {
+                0.0
+            };
+            let up = if tx >= prev.tx {
+                (tx - prev.tx) as f64 / dt
+            } else {
+                0.0
+            };
+            (down, up)
+        } else {
+            (0.0, 0.0)
+        };
+        self.net_prev = Some(NetPrev { rx, tx, at: now });
+        rates
+    }
+}
 
 fn display_name(raw: &str) -> String {
     let t = raw.trim();
@@ -83,57 +168,20 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// 相对上次采样的上下行速率（B/s）。首次返回 0。
-fn net_rates() -> (f64, f64) {
-    let networks = Networks::new_with_refreshed_list();
-    let mut rx: u64 = 0;
-    let mut tx: u64 = 0;
-    for (name, data) in &networks {
-        if skip_iface(name) {
-            continue;
-        }
-        rx = rx.saturating_add(data.total_received());
-        tx = tx.saturating_add(data.total_transmitted());
-    }
-    let now = Instant::now();
-    let mut guard = NET_PREV.lock().unwrap_or_else(|e| e.into_inner());
-    let rates = if let Some(prev) = guard.as_ref() {
-        let dt = now.duration_since(prev.at).as_secs_f64().max(0.05);
-        let down = if rx >= prev.rx {
-            (rx - prev.rx) as f64 / dt
-        } else {
-            0.0
-        };
-        let up = if tx >= prev.tx {
-            (tx - prev.tx) as f64 / dt
-        } else {
-            0.0
-        };
-        (down, up)
-    } else {
-        (0.0, 0.0)
-    };
-    *guard = Some(NetPrev { rx, tx, at: now });
-    rates
-}
-
 fn take_snapshot() -> SysResSnapshotDto {
-    let (net_down_bps, net_up_bps) = net_rates();
-
-    let mut sys = System::new();
-    sys.refresh_memory();
-    // 双采样：CPU% 需要间隔
-    sys.refresh_cpu_all();
-    sys.refresh_processes(ProcessesToUpdate::All, true);
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    sys.refresh_cpu_all();
-    sys.refresh_processes(ProcessesToUpdate::All, true);
+    let mut guard = SAMPLER.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.is_none() {
+        *guard = Some(Sampler::new());
+    }
+    let sampler = guard.as_mut().expect("sampler just inserted");
+    let (net_down_bps, net_up_bps) = sampler.net_rates();
+    sampler.refresh_for_reading();
 
     // sysinfo 进程 cpu_usage = 「单核 %」(满载一核≈100)；除以逻辑核数 → 整机占比 0–100
-    let ncpus = sys.cpus().len().max(1) as f32;
+    let ncpus = sampler.sys.cpus().len().max(1) as f32;
 
     let mut rows = Vec::new();
-    for (_pid, proc_) in sys.processes() {
+    for (_pid, proc_) in sampler.sys.processes() {
         let name = display_name(&proc_.name().to_string_lossy());
         rows.push(ProcRow {
             name,
@@ -144,9 +192,9 @@ fn take_snapshot() -> SysResSnapshotDto {
     let apps = aggregate_apps(&rows);
 
     SysResSnapshotDto {
-        mem_used_bytes: sys.used_memory(),
-        mem_total_bytes: sys.total_memory(),
-        cpu_pct: sys.global_cpu_usage(),
+        mem_used_bytes: sampler.sys.used_memory(),
+        mem_total_bytes: sampler.sys.total_memory(),
+        cpu_pct: sampler.sys.global_cpu_usage(),
         net_down_bps,
         net_up_bps,
         apps,
@@ -203,5 +251,30 @@ mod tests {
         assert!(skip_iface("Loopback Pseudo-Interface 1"));
         assert!(skip_iface("lo"));
         assert!(!skip_iface("Ethernet"));
+    }
+
+    #[test]
+    fn panel_refresh_skips_exe_and_disk() {
+        use sysinfo::UpdateKind;
+        let kind = panel_process_refresh();
+        assert!(kind.cpu());
+        assert!(kind.memory());
+        assert!(!kind.disk_usage());
+        assert_eq!(kind.exe(), UpdateKind::Never);
+        assert_eq!(kind.cmd(), UpdateKind::Never);
+    }
+
+    /// 暖机那一次允许睡一个最小 CPU 窗口。稳态再睡 200ms、再扫第二遍，就是原来那份占用。
+    #[test]
+    fn steady_snapshot_does_not_sleep() {
+        let _warm = take_snapshot();
+        let started = Instant::now();
+        let snap = take_snapshot();
+        let elapsed = started.elapsed();
+        assert!(snap.mem_total_bytes > 0, "memory total should be readable");
+        assert!(
+            elapsed < std::time::Duration::from_millis(200),
+            "steady snapshot took {elapsed:?}"
+        );
     }
 }
