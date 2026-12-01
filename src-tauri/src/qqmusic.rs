@@ -1,7 +1,13 @@
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
+
+/// SMTC / WinRT `.get()` 可能挂死。超时后**绝不能再开一条新线程** ——
+/// 旧实现每次 `on_worker` 都 `thread::spawn`，超时线程继续跑、2.5s 轮询再开一条，
+/// 真机曾把 desk（连带 explorer 的 COM）堆到一万三千+ 线程。
+static SMTC_WORKER_BUSY: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct QqmusicNowPlaying {
@@ -71,9 +77,30 @@ fn empty_np(hint: &str) -> QqmusicNowPlaying {
 }
 
 /// Never call WinRT `.get()` on the UI/IPC thread — it deadlocks and freezes the window.
-fn on_worker<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static, timeout: Duration) -> Option<T> {
+///
+/// Single-flight: at most one worker. On timeout the worker keeps running until
+/// finished, but new callers get `None` instead of stacking abandoned threads.
+fn on_worker<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+    timeout: Duration,
+) -> Option<T> {
+    if SMTC_WORKER_BUSY
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return None;
+    }
+
+    struct ClearBusy;
+    impl Drop for ClearBusy {
+        fn drop(&mut self) {
+            SMTC_WORKER_BUSY.store(false, Ordering::SeqCst);
+        }
+    }
+
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
+        let _clear = ClearBusy;
         let _ = tx.send(f());
     });
     rx.recv_timeout(timeout).ok()
@@ -267,6 +294,7 @@ mod smtc {
     }
 
     pub fn now_playing() -> QqmusicNowPlaying {
+        // Timeout + single-flight (`on_worker`): hung WinRT must not pile threads every 2.5s poll.
         on_worker(now_playing_blocking, Duration::from_millis(1200))
             .unwrap_or_else(|| empty_np("读取超时（已跳过，避免卡死）"))
     }
@@ -775,4 +803,50 @@ pub fn qqmusic_launch() -> Result<String, String> {
 #[tauri::command]
 pub async fn qqmusic_status() -> QqmusicNowPlaying {
     qqmusic_now_playing().await
+}
+
+#[cfg(test)]
+mod on_worker_tests {
+    use super::on_worker;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    #[test]
+    fn on_worker_does_not_stack_threads_when_previous_is_slow() {
+        let started = Arc::new(AtomicUsize::new(0));
+        let s1 = started.clone();
+        // First call: worker sleeps past timeout, stays busy.
+        assert!(on_worker(
+            move || {
+                s1.fetch_add(1, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(400));
+                1
+            },
+            Duration::from_millis(50),
+        )
+        .is_none());
+
+        let s2 = started.clone();
+        // Second call must refuse to spawn while the first worker is alive.
+        assert!(on_worker(
+            move || {
+                s2.fetch_add(1, Ordering::SeqCst);
+                2
+            },
+            Duration::from_millis(50),
+        )
+        .is_none());
+
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(
+            started.load(Ordering::SeqCst),
+            1,
+            "only the first worker body may run"
+        );
+
+        // After the slow worker finishes, a new one may run.
+        let got = on_worker(|| 3, Duration::from_millis(200));
+        assert_eq!(got, Some(3));
+    }
 }
