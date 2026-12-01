@@ -46,8 +46,12 @@ fn empty(hint: impl Into<String>) -> CursorUsage {
     }
 }
 
+fn roaming_cli_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("cursor"))
+}
+
 fn roaming_cli_auth() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("cursor").join("auth.json"))
+    Some(roaming_cli_dir()?.join("auth.json"))
 }
 
 fn load_cli_api_key() -> Option<String> {
@@ -58,6 +62,67 @@ fn load_cli_api_key() -> Option<String> {
         Some(key.to_string())
     } else {
         None
+    }
+}
+
+/// Cursor CLI ≥2026.11 把登录放进 `%APPDATA%\cursor\auth.dpapi`，
+/// `auth.json` 只剩 `{"storedIn":"os-secret-store"}`。不读 DPAPI 就永远拿不到 JWT，
+/// 只能 401 后回退到过期的 `cursor-cache.json`。
+fn load_cli_dpapi_access_token() -> Option<String> {
+    #[cfg(windows)]
+    {
+        let dir = roaming_cli_dir()?;
+        let marker: Value = serde_json::from_str(&fs::read_to_string(dir.join("auth.json")).ok()?).ok()?;
+        if marker.get("storedIn").and_then(|x| x.as_str()) != Some("os-secret-store") {
+            return None;
+        }
+        let file: Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("auth.dpapi")).ok()?).ok()?;
+        if file.get("version").and_then(|x| x.as_i64()) != Some(1) {
+            return None;
+        }
+        let b64 = file.get("dpapi")?.as_str()?;
+        let cipher = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).ok()?;
+        let plain = dpapi_unprotect(&cipher)?;
+        let creds: Value = serde_json::from_slice(&plain).ok()?;
+        let token = creds
+            .get("accessToken")
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())?;
+        Some(token.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+#[cfg(windows)]
+fn dpapi_unprotect(cipher: &[u8]) -> Option<Vec<u8>> {
+    use windows::Win32::Foundation::LocalFree;
+    use windows::Win32::Security::Cryptography::{CryptUnprotectData, CRYPT_INTEGER_BLOB};
+
+    if cipher.is_empty() {
+        return None;
+    }
+    unsafe {
+        let mut input = CRYPT_INTEGER_BLOB {
+            cbData: cipher.len() as u32,
+            pbData: cipher.as_ptr() as *mut u8,
+        };
+        let mut output = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: std::ptr::null_mut(),
+        };
+        CryptUnprotectData(&mut input, None, None, None, None, 0, &mut output).ok()?;
+        if output.pbData.is_null() || output.cbData == 0 {
+            return None;
+        }
+        let bytes =
+            std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec();
+        let _ = LocalFree(windows::Win32::Foundation::HLOCAL(output.pbData as *mut _));
+        Some(bytes)
     }
 }
 
@@ -233,9 +298,13 @@ pub async fn cursor_usage() -> Result<CursorUsage, String> {
         .build()
         .map_err(|e| e.to_string())?;
 
-    // state.vscdb 里的 accessToken 不是网页会话 JWT，用量接口会 401。
-    // CLI 的 crsr_ key 能换成短期 JWT，和仪表盘同一条 GetCurrentPeriodUsage。
-    let token = if let Some(api_key) = load_cli_api_key() {
+    // 鉴权优先级：
+    // 1) CLI auth.dpapi 里的 JWT（Windows os-secret-store）
+    // 2) 明文 auth.json 的 crsr_ key → exchange
+    // 3) IDE state.vscdb（常是 cursor-safe-storage 密文 / 非 JWT，容易 401）
+    let token = if let Some(token) = load_cli_dpapi_access_token() {
+        token
+    } else if let Some(api_key) = load_cli_api_key() {
         match exchange_cli_token(&client, &api_key).await {
             Ok(token) => token,
             Err(e) => match read_access_token(&db) {
@@ -305,4 +374,51 @@ fn save_cache(usage: &CursorUsage) -> Result<(), String> {
     let p = cache_path()?;
     let s = serde_json::to_string_pretty(usage).map_err(|e| e.to_string())?;
     fs::write(p, s).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn auth_dpapi_file_shape_is_version1_base64() {
+        let sample = serde_json::json!({
+            "version": 1,
+            "dpapi": base64::Engine::encode(
+                &base64::engine::general_purpose::STANDARD,
+                b"not-real-cipher"
+            ),
+        });
+        assert_eq!(sample.get("version").and_then(|x| x.as_i64()), Some(1));
+        let b64 = sample.get("dpapi").and_then(|x| x.as_str()).unwrap();
+        let raw =
+            base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).unwrap();
+        assert_eq!(raw, b"not-real-cipher");
+    }
+
+    #[test]
+    fn os_secret_store_marker_is_exact() {
+        let marker: serde_json::Value =
+            serde_json::from_str(r#"{"storedIn":"os-secret-store"}"#).unwrap();
+        assert_eq!(
+            marker.get("storedIn").and_then(|x| x.as_str()),
+            Some("os-secret-store")
+        );
+        let legacy: serde_json::Value =
+            serde_json::from_str(r#"{"apiKey":"crsr_x"}"#).unwrap();
+        assert_ne!(
+            legacy.get("storedIn").and_then(|x| x.as_str()),
+            Some("os-secret-store")
+        );
+    }
+
+    /// 真机：本机已 `agent` 登录时，应能从 auth.dpapi 解出 JWT。
+    #[test]
+    #[ignore]
+    fn real_dpapi_reads_jwt_access_token() {
+        let token = super::load_cli_dpapi_access_token().expect("auth.dpapi JWT");
+        assert!(
+            token.starts_with("eyJ"),
+            "expected JWT, got prefix {:?}",
+            &token[..token.len().min(8)]
+        );
+    }
 }

@@ -30,6 +30,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-notification = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 rusqlite = { version = "0.40.2", features = ["bundled"] }
+base64 = "0.22"
 sysinfo = "0.33"
 # 桌面目录监听（Task 13）。计划写的是 "6"，实测可得 8.2.0 —— 不为对齐计划锁旧版。
 notify = "8"
@@ -54,6 +55,7 @@ windows = { version = "0.58", features = [
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Registry",
   "Win32_Security",
+  "Win32_Security_Cryptography",
   # Task 14（ops.rs）：删除走 SHFileOperationW、剪贴板走裸 CF_HDROP。
   # 三个都是为了**绕开 COM** —— 见 ops.rs 顶部那段「为什么不用 IFileOperation / OLE」。
   # DataExchange = 剪贴板 API；Memory = GlobalAlloc 那块 CF_HDROP 内存；
