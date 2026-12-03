@@ -25,7 +25,8 @@ const UPDATE = process.env.UPDATE_STYLE_BASELINE === "1";
 // 每个状态一个文件。**不要合成一个 JSON**：playwright.config.ts 是
 // `fullyParallel: true`，两个测试会跑在不同 worker 里，各自写同一个文件就会丢更新。
 // 分开存还有个好处：改了一个状态不会污染另一个状态的 diff。
-const baselinePath = (name: string) => path.join(HERE, `style-baseline.${name}.json`);
+const baselinePath = (name: string) =>
+  path.join(HERE, `style-baseline.${name}.json`);
 
 // 没有这一行，__TAURI_INTERNALS__ 是 undefined，整块看板都是「未接通」，
 // `.pane-fences` 里一个元素都没有 —— 测试会以一种非常费解的方式失败。
@@ -39,17 +40,38 @@ test.beforeEach(async ({ page }) => {
  * —— padding / margin / gap / grid-template-* / font-size —— 都在下面。
  */
 const PROPS = [
-  "display", "position", "flex-direction", "align-items", "justify-content",
-  "gap", "row-gap", "column-gap",
-  "padding-top", "padding-right", "padding-bottom", "padding-left",
-  "margin-top", "margin-right", "margin-bottom", "margin-left",
-  "grid-template-columns", "grid-template-rows",
-  "overflow-x", "overflow-y",
-  "background-color", "color",
-  "border-top-width", "border-top-style", "border-top-color",
+  "display",
+  "position",
+  "flex-direction",
+  "align-items",
+  "justify-content",
+  "gap",
+  "row-gap",
+  "column-gap",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "margin-top",
+  "margin-right",
+  "margin-bottom",
+  "margin-left",
+  "grid-template-columns",
+  "grid-template-rows",
+  "overflow-x",
+  "overflow-y",
+  "background-color",
+  "color",
+  "border-top-width",
+  "border-top-style",
+  "border-top-color",
   "border-top-left-radius",
-  "font-size", "font-weight", "line-height", "letter-spacing",
-  "white-space", "text-overflow",
+  "font-size",
+  "font-weight",
+  "line-height",
+  "letter-spacing",
+  "white-space",
+  "text-overflow",
 ] as const;
 
 /**
@@ -125,57 +147,68 @@ const GEOMETRY = [
  * 正则要求小数点，所以 rgb(45, 106, 79) 里的整数不受影响。
  */
 const round = (v: string) =>
-  v.replace(/-?\d*\.\d+/g, (m) => String(Math.round(parseFloat(m) * 100) / 100));
+  v.replace(/-?\d*\.\d+/g, (m) =>
+    String(Math.round(parseFloat(m) * 100) / 100),
+  );
 
 type Entry = { tag: string; cls: string; props: Record<string, string> };
 type Snapshot = Record<string, Entry>;
 
 async function snapshot(page: Page): Promise<Snapshot> {
-  return page.evaluate(({ props, geometry }) => {
-    const root = document.querySelector<HTMLElement>(".pane-fences");
-    if (!root) return {};
-    const out: Record<string, { tag: string; cls: string; props: Record<string, string> }> = {};
-    // 键里带上 class：Task 17 排查漂移时全靠读这些路径，
-    // `div:nth-child(1)>div:nth-child(2)` 这种没法看。
-    const seg = (el: Element, i: number) => {
-      // id 认结构：#fences / #fenceRecent 都是 className="fence" 的 div，
-      // 光看 class 认不出哪个是哪个。
-      const id = el.id ? `#${el.id}` : "";
-      const cls =
-        typeof el.className === "string" && el.className.trim()
-          ? "." + el.className.trim().split(/\s+/).join(".")
-          : "";
-      // data-name 让 `.fence` 能一眼认出是哪个围栏，不然只有 nth-child
-      const dn = el.getAttribute("data-name");
-      return `${el.tagName.toLowerCase()}${id}${cls}${
-        dn ? `[data-name=${dn}]` : ""
-      }:nth-child(${i + 1})`;
-    };
-    const walk = (el: Element, key: string) => {
-      const cs = getComputedStyle(el);
-      const rec: Record<string, string> = {};
-      for (const p of props) rec[p] = cs.getPropertyValue(p);
-      // 几何：白名单里的盒子额外录 w / h。见文件上方 GEOMETRY 的注释。
-      // 不渲染的元素（搜索态里 `#fences` 是 display:none）跳过 —— 否则会录一堆
-      // 0×0，看着有护栏其实是空的。跳过是安全的：键「从无到有」本身就是一处 diff，
-      // 所以某个元素该不该渲染，也在审查范围内。
-      if (el.matches(geometry) && el.getClientRects().length > 0) {
-        const r = el.getBoundingClientRect();
-        rec["rect-w"] = `${r.width}px`;
-        rec["rect-h"] = `${r.height}px`;
-      }
-      out[key] = {
-        tag: el.tagName.toLowerCase(),
-        cls: typeof el.className === "string" ? el.className : "",
-        props: rec,
+  return page.evaluate(
+    ({ props, geometry }) => {
+      const root = document.querySelector<HTMLElement>(".pane-fences");
+      if (!root) return {};
+      const out: Record<
+        string,
+        { tag: string; cls: string; props: Record<string, string> }
+      > = {};
+      // 键里带上 class：Task 17 排查漂移时全靠读这些路径，
+      // `div:nth-child(1)>div:nth-child(2)` 这种没法看。
+      const seg = (el: Element, i: number) => {
+        // id 认结构：#fences / #fenceRecent 都是 className="fence" 的 div，
+        // 光看 class 认不出哪个是哪个。
+        const id = el.id ? `#${el.id}` : "";
+        const cls =
+          typeof el.className === "string" && el.className.trim()
+            ? "." + el.className.trim().split(/\s+/).join(".")
+            : "";
+        // data-name 让 `.fence` 能一眼认出是哪个围栏，不然只有 nth-child
+        const dn = el.getAttribute("data-name");
+        return `${el.tagName.toLowerCase()}${id}${cls}${
+          dn ? `[data-name=${dn}]` : ""
+        }:nth-child(${i + 1})`;
       };
-      Array.prototype.forEach.call(el.children, (child: Element, i: number) => {
-        walk(child, `${key}>${seg(child, i)}`);
-      });
-    };
-    walk(root, ":root");
-    return out;
-  }, { props: PROPS as unknown as string[], geometry: GEOMETRY });
+      const walk = (el: Element, key: string) => {
+        const cs = getComputedStyle(el);
+        const rec: Record<string, string> = {};
+        for (const p of props) rec[p] = cs.getPropertyValue(p);
+        // 几何：白名单里的盒子额外录 w / h。见文件上方 GEOMETRY 的注释。
+        // 不渲染的元素（搜索态里 `#fences` 是 display:none）跳过 —— 否则会录一堆
+        // 0×0，看着有护栏其实是空的。跳过是安全的：键「从无到有」本身就是一处 diff，
+        // 所以某个元素该不该渲染，也在审查范围内。
+        if (el.matches(geometry) && el.getClientRects().length > 0) {
+          const r = el.getBoundingClientRect();
+          rec["rect-w"] = `${r.width}px`;
+          rec["rect-h"] = `${r.height}px`;
+        }
+        out[key] = {
+          tag: el.tagName.toLowerCase(),
+          cls: typeof el.className === "string" ? el.className : "",
+          props: rec,
+        };
+        Array.prototype.forEach.call(
+          el.children,
+          (child: Element, i: number) => {
+            walk(child, `${key}>${seg(child, i)}`);
+          },
+        );
+      };
+      walk(root, ":root");
+      return out;
+    },
+    { props: PROPS as unknown as string[], geometry: GEOMETRY },
+  );
 }
 
 function normalize(snap: Snapshot): Snapshot {
@@ -192,15 +225,27 @@ function normalize(snap: Snapshot): Snapshot {
 function diff(expected: unknown, actual: unknown, prefix = ""): string[] {
   if (expected === actual) return [];
   const both =
-    expected && actual && typeof expected === "object" && typeof actual === "object";
-  if (!both) return [`${prefix}: ${JSON.stringify(expected)} → ${JSON.stringify(actual)}`];
+    expected &&
+    actual &&
+    typeof expected === "object" &&
+    typeof actual === "object";
+  if (!both)
+    return [
+      `${prefix}: ${JSON.stringify(expected)} → ${JSON.stringify(actual)}`,
+    ];
   const keys = new Set([
     ...Object.keys(expected as object),
     ...Object.keys(actual as object),
   ]);
   const out: string[] = [];
   for (const k of keys) {
-    out.push(...diff((expected as never)[k], (actual as never)[k], prefix ? `${prefix}.${k}` : k));
+    out.push(
+      ...diff(
+        (expected as never)[k],
+        (actual as never)[k],
+        prefix ? `${prefix}.${k}` : k,
+      ),
+    );
   }
   return out;
 }
@@ -212,14 +257,18 @@ function check(name: string, snap: Snapshot) {
     writeFileSync(file, JSON.stringify(got, null, 2) + "\n");
     return;
   }
-  const want = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as Snapshot) : null;
+  const want = existsSync(file)
+    ? (JSON.parse(readFileSync(file, "utf8")) as Snapshot)
+    : null;
   if (!want) {
     throw new Error(
-      `基线缺少 e2e/style-baseline.${name}.json。先跑 UPDATE_STYLE_BASELINE=1 npm run test:style`
+      `基线缺少 e2e/style-baseline.${name}.json。先跑 UPDATE_STYLE_BASELINE=1 npm run test:style`,
     );
   }
   const d = diff(normalize(want), got);
-  expect(d.slice(0, 40).join("\n"), `「${name}」样式漂移 ${d.length} 处`).toBe("");
+  expect(d.slice(0, 40).join("\n"), `「${name}」样式漂移 ${d.length} 处`).toBe(
+    "",
+  );
 }
 
 async function openBoard(page: Page) {
@@ -227,7 +276,8 @@ async function openBoard(page: Page) {
   await page.goto("/");
   // 过渡进行中的 computed 值不是稳定值
   await page.addStyleTag({
-    content: "*,*::before,*::after{transition:none!important;animation:none!important}",
+    content:
+      "*,*::before,*::after{transition:none!important;animation:none!important}",
   });
   // 围栏面板在 250ms 定时器里挂载（`useFences` 里那个 250ms 定时器），等元素真的出来
   await page.waitForSelector("#fences .fence-app", { timeout: 20_000 });
@@ -249,7 +299,7 @@ async function openBoard(page: Page) {
 async function openContextMenu(page: Page) {
   await page.evaluate(() => {
     const el = document.querySelector(
-      '#fences .fence:not(#fenceRecent) .fence-app[data-id="d-cursor-0"]'
+      '#fences .fence:not(#fenceRecent) .fence-app[data-id="d-cursor-0"]',
     );
     if (!el) throw new Error("找不到 d-cursor-0");
     el.dispatchEvent(
@@ -259,7 +309,7 @@ async function openContextMenu(page: Page) {
         button: 2,
         clientX: 900,
         clientY: 300,
-      })
+      }),
     );
   });
   // 摆位是在 useLayoutEffect 里完成的：先在 visibility:hidden 下量尺寸再定位。
@@ -272,9 +322,10 @@ test.describe("样式审查（fence 重构护栏）", () => {
     await openBoard(page);
     await expect(page.locator("#fenceRecent .fence-app")).toHaveCount(4);
     const snap = await snapshot(page);
-    expect(Object.keys(snap).length, "快照元素太少，根元素八成选错了").toBeGreaterThan(
-      MIN_ELEMENTS
-    );
+    expect(
+      Object.keys(snap).length,
+      "快照元素太少，根元素八成选错了",
+    ).toBeGreaterThan(MIN_ELEMENTS);
     check("default", snap);
   });
 
@@ -283,12 +334,15 @@ test.describe("样式审查（fence 重构护栏）", () => {
     // 搜索框默认收起；先点顶栏搜索图标再填词。
     await page.evaluate(() => {
       const btn = document.querySelector<HTMLButtonElement>(
-        '.head-actions button[aria-label="搜索图标"]'
+        '.head-actions button[aria-label="搜索图标"]',
       );
-      if (!btn) throw new Error('找不到搜索图标按钮');
+      if (!btn) throw new Error("找不到搜索图标按钮");
       btn.click();
     });
-    await page.waitForSelector(".fence-search", { state: "visible", timeout: 5_000 });
+    await page.waitForSelector(".fence-search", {
+      state: "visible",
+      timeout: 5_000,
+    });
     // 不要用 locator.fill / keyboard.type —— 这个环境的键盘通道会被宿主吞掉，
     // Playwright 的输入动作会一直挂到超时（`smoke.spec.ts` 的 `openCmdk` 对 Ctrl+K 有同样的注释）。
     // 直接派发 DOM 事件：先走原生 setter 再派 input，React 的 onChange 才会认。
@@ -297,7 +351,7 @@ test.describe("样式审查（fence 重构护栏）", () => {
       if (!input) throw new Error(".fence-search not found");
       const setter = Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
-        "value"
+        "value",
       )!.set!;
       // 查询词挑「命中多行」的，不是挑好听的。只命中 1 行的话搜索态的几何量
       // 只有 2 个值（1 行 + 1 个 .face），等于空护栏。固定 fixture 里含 "e" 的
@@ -305,7 +359,10 @@ test.describe("样式审查（fence 重构护栏）", () => {
       setter.call(input, "e");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await page.waitForSelector(".fence-search-row", { state: "visible", timeout: 10_000 });
+    await page.waitForSelector(".fence-search-row", {
+      state: "visible",
+      timeout: 10_000,
+    });
     const snap = await snapshot(page);
     expect(Object.keys(snap).length).toBeGreaterThan(MIN_ELEMENTS);
     check("search", snap);
@@ -323,8 +380,9 @@ test.describe("样式审查（fence 重构护栏）", () => {
    */
   test("警告态（桌面图标开关读写失败）", async ({ page }) => {
     await page.addInitScript(() => {
-      (window as unknown as { __MOCK_ICONS_VISIBLE_THROWS__?: boolean })
-        .__MOCK_ICONS_VISIBLE_THROWS__ = true;
+      (
+        window as unknown as { __MOCK_ICONS_VISIBLE_THROWS__?: boolean }
+      ).__MOCK_ICONS_VISIBLE_THROWS__ = true;
     });
     await openBoard(page);
     await expect(page.locator(".fence-warn")).toBeVisible();
@@ -333,7 +391,7 @@ test.describe("样式审查（fence 重构护栏）", () => {
     // 这个状态存在的意义就是那条横条。录不到它 = 录了个假的警告态。
     expect(
       Object.keys(snap).some((k) => k.includes("fence-warn")),
-      "警告条没进快照，warn 态等于空护栏"
+      "警告条没进快照，warn 态等于空护栏",
     ).toBe(true);
     check("warn", snap);
   });
@@ -358,7 +416,7 @@ test.describe("样式审查（fence 重构护栏）", () => {
     // 这个状态存在的意义就是那个菜单。录不到它 = 录了个假的菜单态。
     expect(
       Object.keys(snap).some((k) => k.includes("fence-menu")),
-      "菜单没进快照，menu 态等于空护栏"
+      "菜单没进快照，menu 态等于空护栏",
     ).toBe(true);
     check("menu", snap);
   });
@@ -380,7 +438,7 @@ test.describe("样式审查（fence 重构护栏）", () => {
           bubbles: true,
           cancelable: true,
           relatedTarget: document.body,
-        })
+        }),
       );
     });
     await expect(page.locator('[data-testid="fence-menu-sub"]')).toBeVisible();
@@ -388,7 +446,7 @@ test.describe("样式审查（fence 重构护栏）", () => {
     expect(Object.keys(snap).length).toBeGreaterThan(MIN_ELEMENTS);
     expect(
       Object.keys(snap).some((k) => k.includes("fence-menu-sub")),
-      "子菜单没进快照，menu-sub 态等于空护栏"
+      "子菜单没进快照，menu-sub 态等于空护栏",
     ).toBe(true);
     check("menu-sub", snap);
   });
@@ -419,7 +477,7 @@ test.describe("样式审查（fence 重构护栏）", () => {
     expect(Object.keys(snap).length).toBeGreaterThan(MIN_ELEMENTS);
     expect(
       Object.keys(snap).some((k) => k.includes("fence-dialog")),
-      "弹窗没进快照，dialog 态等于空护栏"
+      "弹窗没进快照，dialog 态等于空护栏",
     ).toBe(true);
     check("dialog", snap);
   });
@@ -437,7 +495,9 @@ test.describe("样式审查（fence 重构护栏）", () => {
    */
   test("收缩态", async ({ page }) => {
     await page.addInitScript(() => {
-      (window as unknown as { __MOCK_UI_PRESET__?: unknown }).__MOCK_UI_PRESET__ = {
+      (
+        window as unknown as { __MOCK_UI_PRESET__?: unknown }
+      ).__MOCK_UI_PRESET__ = {
         游戏: { collapsed: true },
       };
     });
@@ -450,7 +510,7 @@ test.describe("样式审查（fence 重构护栏）", () => {
     expect(Object.keys(snap).length).toBeGreaterThan(MIN_ELEMENTS);
     expect(
       Object.keys(snap).some((k) => k.includes("fence-caret")),
-      "caret 没进快照，收缩态等于空护栏"
+      "caret 没进快照，收缩态等于空护栏",
     ).toBe(true);
     check("collapsed", snap);
   });
@@ -470,7 +530,9 @@ test.describe("样式审查（fence 重构护栏）", () => {
    */
   test("自定义高度态", async ({ page }) => {
     await page.addInitScript(() => {
-      (window as unknown as { __MOCK_UI_PRESET__?: unknown }).__MOCK_UI_PRESET__ = {
+      (
+        window as unknown as { __MOCK_UI_PRESET__?: unknown }
+      ).__MOCK_UI_PRESET__ = {
         游戏: { rows: 1 },
         工作: { rows: 3 },
       };
@@ -478,18 +540,18 @@ test.describe("样式审查（fence 重构护栏）", () => {
     await openBoard(page);
     // `rows-N` 是面板 CSS 打的（styles.css 只认按名的 `--fence-rows`），
     // 等它出现 = 等「自定义」这条路真的接上了，不是等一个巧合。
-    await expect(page.locator('#fences .fence[data-name="游戏"] .fence-grid')).toHaveClass(
-      /rows-1/
-    );
-    await expect(page.locator('#fences .fence[data-name="工作"] .fence-grid')).toHaveClass(
-      /rows-3/
-    );
+    await expect(
+      page.locator('#fences .fence[data-name="游戏"] .fence-grid'),
+    ).toHaveClass(/rows-1/);
+    await expect(
+      page.locator('#fences .fence[data-name="工作"] .fence-grid'),
+    ).toHaveClass(/rows-3/);
     const snap = await snapshot(page);
     expect(Object.keys(snap).length).toBeGreaterThan(MIN_ELEMENTS);
     expect(
       Object.keys(snap).some((k) => k.includes("rows-1")) &&
         Object.keys(snap).some((k) => k.includes("rows-3")),
-      "两个自定义高度的网格没进快照，rows 态等于空护栏"
+      "两个自定义高度的网格没进快照，rows 态等于空护栏",
     ).toBe(true);
     check("rows", snap);
   });

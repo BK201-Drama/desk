@@ -14,7 +14,15 @@
   const defaultConfig = {
     active_preset: "coder",
     disabled: ["hello", "ops-hud", "event-tape"],
-    order: ["github", "multica", "remind", "fence", "qq-music", "clock", "cmdk"],
+    order: [
+      "github",
+      "multica",
+      "remind",
+      "fence",
+      "qq-music",
+      "clock",
+      "cmdk",
+    ],
     schemes: [],
     active_scheme_id: null,
   };
@@ -23,7 +31,12 @@
   // 从前三条都漏了 `builtin`，而 `PresetInfo` 声明它是必填：任何 `p.builtin` 分支
   // 在 mock 下都会静默走 falsy，测出来的行为跟真机不是一回事。
   const presets = [
-    { id: "coder", name: "程序员", description: "GitHub + Token 胶囊 + Multica + 待办 + 围栏（你的默认）", builtin: true },
+    {
+      id: "coder",
+      name: "程序员",
+      description: "GitHub + Token 胶囊 + Multica + 待办 + 围栏（你的默认）",
+      builtin: true,
+    },
     { id: "minimal", name: "极简", description: "时钟 + 围栏", builtin: true },
     { id: "fence", name: "仅围栏", description: "只要桌面图标", builtin: true },
   ];
@@ -40,11 +53,41 @@
       collapsed: false,
       rows: 0,
       items: [
-        { id: "d-lol-0", label: "英雄联盟", path: "C:\\Desktop\\英雄联盟.lnk", icon: null, is_dir: false },
-        { id: "d-cs2-0", label: "counter-strike 2", path: "C:\\Desktop\\counter-strike 2.lnk", icon: null, is_dir: false },
-        { id: "d-cf-0", label: "穿越火线", path: "C:\\Desktop\\穿越火线.lnk", icon: null, is_dir: false },
-        { id: "d-dst-0", label: "饥荒联机版", path: "C:\\Desktop\\饥荒联机版.lnk", icon: null, is_dir: false },
-        { id: "d-terraria-0", label: "Terraria", path: "C:\\Desktop\\Terraria.lnk", icon: null, is_dir: false },
+        {
+          id: "d-lol-0",
+          label: "英雄联盟",
+          path: "C:\\Desktop\\英雄联盟.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-cs2-0",
+          label: "counter-strike 2",
+          path: "C:\\Desktop\\counter-strike 2.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-cf-0",
+          label: "穿越火线",
+          path: "C:\\Desktop\\穿越火线.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-dst-0",
+          label: "饥荒联机版",
+          path: "C:\\Desktop\\饥荒联机版.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-terraria-0",
+          label: "Terraria",
+          path: "C:\\Desktop\\Terraria.lnk",
+          icon: null,
+          is_dir: false,
+        },
       ],
     },
     {
@@ -52,10 +95,34 @@
       collapsed: false,
       rows: 0,
       items: [
-        { id: "d-cursor-0", label: "Cursor", path: "C:\\Desktop\\Cursor.lnk", icon: null, is_dir: false },
-        { id: "d-gitbash-0", label: "Git Bash", path: "C:\\Desktop\\Git Bash.lnk", icon: null, is_dir: false },
-        { id: "d-pwsh-0", label: "PowerShell", path: "C:\\Desktop\\PowerShell.lnk", icon: null, is_dir: false },
-        { id: "d-taskmgr-0", label: "任务管理器", path: "C:\\Desktop\\任务管理器.lnk", icon: null, is_dir: false },
+        {
+          id: "d-cursor-0",
+          label: "Cursor",
+          path: "C:\\Desktop\\Cursor.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-gitbash-0",
+          label: "Git Bash",
+          path: "C:\\Desktop\\Git Bash.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-pwsh-0",
+          label: "PowerShell",
+          path: "C:\\Desktop\\PowerShell.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-taskmgr-0",
+          label: "任务管理器",
+          path: "C:\\Desktop\\任务管理器.lnk",
+          icon: null,
+          is_dir: false,
+        },
       ],
     },
     {
@@ -63,10 +130,34 @@
       collapsed: false,
       rows: 0,
       items: [
-        { id: "d-feishu-0", label: "飞书", path: "C:\\Desktop\\飞书.lnk", icon: null, is_dir: false },
-        { id: "d-paper-0", label: "文献批量阅读助手", path: "C:\\Desktop\\文献批量阅读助手.lnk", icon: null, is_dir: false },
-        { id: "d-yuque-0", label: "语雀", path: "C:\\Desktop\\语雀.lnk", icon: null, is_dir: false },
-        { id: "d-obsidian-0", label: "Obsidian", path: "C:\\Desktop\\Obsidian.lnk", icon: null, is_dir: false },
+        {
+          id: "d-feishu-0",
+          label: "飞书",
+          path: "C:\\Desktop\\飞书.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-paper-0",
+          label: "文献批量阅读助手",
+          path: "C:\\Desktop\\文献批量阅读助手.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-yuque-0",
+          label: "语雀",
+          path: "C:\\Desktop\\语雀.lnk",
+          icon: null,
+          is_dir: false,
+        },
+        {
+          id: "d-obsidian-0",
+          label: "Obsidian",
+          path: "C:\\Desktop\\Obsidian.lnk",
+          icon: null,
+          is_dir: false,
+        },
       ],
     },
     {
@@ -74,9 +165,27 @@
       collapsed: false,
       rows: 0,
       items: [
-        { id: "d-downloads-0", label: "下载", path: "C:\\Desktop\\下载", icon: null, is_dir: true },
-        { id: "d-proj-0", label: "项目", path: "C:\\Desktop\\项目", icon: null, is_dir: true },
-        { id: "d-shots-0", label: "截图", path: "C:\\Desktop\\截图", icon: null, is_dir: true },
+        {
+          id: "d-downloads-0",
+          label: "下载",
+          path: "C:\\Desktop\\下载",
+          icon: null,
+          is_dir: true,
+        },
+        {
+          id: "d-proj-0",
+          label: "项目",
+          path: "C:\\Desktop\\项目",
+          icon: null,
+          is_dir: true,
+        },
+        {
+          id: "d-shots-0",
+          label: "截图",
+          path: "C:\\Desktop\\截图",
+          icon: null,
+          is_dir: true,
+        },
       ],
     },
     {
@@ -84,8 +193,20 @@
       collapsed: false,
       rows: 0,
       items: [
-        { id: "sys-recycle", label: "回收站", path: "shell:RecycleBinFolder", icon: null, is_dir: true },
-        { id: "sys-pc", label: "此电脑", path: "shell:MyComputerFolder", icon: null, is_dir: true },
+        {
+          id: "sys-recycle",
+          label: "回收站",
+          path: "shell:RecycleBinFolder",
+          icon: null,
+          is_dir: true,
+        },
+        {
+          id: "sys-pc",
+          label: "此电脑",
+          path: "shell:MyComputerFolder",
+          icon: null,
+          is_dir: true,
+        },
       ],
     },
   ];
@@ -93,7 +214,12 @@
   // 最近：不含 `sys-`（useRecents() 会过滤掉它们，过滤后不足 4 条 `#fenceRecent` 就**不渲染**）。
   // ⚠️ 这份数组**按页可变**：recent_push 会就地 unshift，所以断言过「最近」的用例
   // 必须自己保证顺序，不能假设开局那 4 条。
-  const RECENT_FIXTURE = ["d-feishu-0", "d-cursor-0", "d-lol-0", "d-obsidian-0"];
+  const RECENT_FIXTURE = [
+    "d-feishu-0",
+    "d-cursor-0",
+    "d-lol-0",
+    "d-obsidian-0",
+  ];
 
   let config = structuredClone(defaultConfig);
   let callbackId = 1;
@@ -216,9 +342,24 @@
             net_down_bps: 1250000,
             net_up_bps: 84000,
             apps: [
-              { name: "chrome", mem_bytes: 3221225472, cpu_pct: 8.2, process_count: 14 },
-              { name: "Code", mem_bytes: 2147483648, cpu_pct: 5.1, process_count: 9 },
-              { name: "desk", mem_bytes: 268435456, cpu_pct: 1.4, process_count: 1 },
+              {
+                name: "chrome",
+                mem_bytes: 3221225472,
+                cpu_pct: 8.2,
+                process_count: 14,
+              },
+              {
+                name: "Code",
+                mem_bytes: 2147483648,
+                cpu_pct: 5.1,
+                process_count: 9,
+              },
+              {
+                name: "desk",
+                mem_bytes: 268435456,
+                cpu_pct: 1.4,
+                process_count: 1,
+              },
             ],
             fetched_at: 1759000000000,
           };
@@ -234,7 +375,10 @@
         case "desk_tidy_status":
           return { clutter: 3, items: ["notes.txt", "截图.png", "临时文件夹"] };
         case "desk_tidy_run":
-          return { moved: 3, dest: "C:\\\\Users\\\\mock\\\\Desktop\\\\整理\\\\2026-09-18" };
+          return {
+            moved: 3,
+            dest: "C:\\\\Users\\\\mock\\\\Desktop\\\\整理\\\\2026-09-18",
+          };
         case "plugin_storage_get":
           return null;
         case "plugin_storage_set":
@@ -291,7 +435,9 @@
           const schemes = (config.schemes || []).slice();
           if (schemes.length >= MAX_SCHEMES) return config;
           const id = "scheme-" + Date.now();
-          const name = (args.name && String(args.name).trim()) || "方案 " + (schemes.length + 1);
+          const name =
+            (args.name && String(args.name).trim()) ||
+            "方案 " + (schemes.length + 1);
           schemes.push({
             id: id,
             name: name,
@@ -489,7 +635,8 @@
         // ⚠️ **不推 `fence:changed`**：这条命令改的是 `fence.json` 不是桌面，真机 watcher
         // 也不会为它响 —— 前端只能靠返回值更新（`useMenuIo` 那个 `ui` 参数的由来）。
         case "fence_save_ui": {
-          if (window.__MOCK_SAVE_UI_THROWS__) throw new Error("mock: 显示偏好写入失败");
+          if (window.__MOCK_SAVE_UI_THROWS__)
+            throw new Error("mock: 显示偏好写入失败");
           const name = String(args.name || "");
           const host = liveFixture.find(function (f) {
             return f.name === name;
@@ -499,7 +646,8 @@
           if (!host) throw new Error("mock: 没有这个围栏 " + name);
           // `null` = 不改这一项；`rows: 0` = 回到自动。
           if (args.collapsed != null) host.collapsed = Boolean(args.collapsed);
-          if (args.rows != null) host.rows = Math.max(0, Number(args.rows) || 0);
+          if (args.rows != null)
+            host.rows = Math.max(0, Number(args.rows) || 0);
           return structuredClone(liveFixture);
         }
         // ── 文件操作命令 ───────────────────────────────────────────────────
@@ -614,7 +762,7 @@
               "\n它不在 e2e/tauri-mock.js 的任何 case 里。" +
               "若前端确实会调用它，请在此补一个 case 并写出真实返回值形状" +
               "（不要用 `return {}` 糊过去 —— 那正是这次要消掉的沉默）。" +
-              "\n命令清单见 src/generated/commands.ts。"
+              "\n命令清单见 src/generated/commands.ts。",
           );
       }
     },

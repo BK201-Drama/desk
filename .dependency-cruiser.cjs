@@ -10,7 +10,8 @@ module.exports = {
     {
       name: "plugin-must-not-import-other-plugin",
       severity: "error",
-      comment: "A desk plugin may use host, app, and lib. It may not reach into another plugin.",
+      comment:
+        "A desk plugin may use host, app, and lib. It may not reach into another plugin.",
       from: { path: "^src/plugins/([^/]+)/" },
       to: { path: "^src/plugins/", pathNot: "^src/plugins/$1" },
     },
@@ -23,7 +24,8 @@ module.exports = {
     {
       name: "host-must-not-import-plugins-or-app",
       severity: "error",
-      comment: "Runtime host code stays under plugins. Tests may import a plugin fixture.",
+      comment:
+        "Runtime host code stays under plugins. Tests may import a plugin fixture.",
       from: { path: "^src/host/", pathNot: "\\.test\\.tsx?$" },
       to: { path: "^src/(plugins|app)/" },
     },

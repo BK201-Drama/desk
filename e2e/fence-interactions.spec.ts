@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const MOCK_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
-  "tauri-mock.js"
+  "tauri-mock.js",
 );
 
 test.beforeEach(async ({ page }) => {
@@ -29,7 +29,8 @@ async function openBoard(page: Page) {
 }
 
 /** 围栏区里的一个图标。**必须 `:not(#fenceRecent)`**：「最近」那行用同一套 `data-id`，不过滤会挑错。 */
-const app = (id: string) => `#fences .fence:not(#fenceRecent) .fence-app[data-id="${id}"]`;
+const app = (id: string) =>
+  `#fences .fence:not(#fenceRecent) .fence-app[data-id="${id}"]`;
 const fenceOf = (name: string) => `#fences .fence[data-name="${name}"]`;
 const titleOf = (name: string) => `${fenceOf(name)} .fence-title`;
 const gridOf = (name: string) => `${fenceOf(name)} .fence-grid`;
@@ -73,7 +74,12 @@ async function dragApp(page: Page, fromSel: string, toSel: string) {
       const el = document.querySelector(fs);
       if (!el) throw new Error(`dragApp: 找不到 ${fs}`);
       const PID = 7;
-      const opts = { bubbles: true, cancelable: true, pointerId: PID, isPrimary: true };
+      const opts = {
+        bubbles: true,
+        cancelable: true,
+        pointerId: PID,
+        isPrimary: true,
+      };
       el.dispatchEvent(
         new PointerEvent("pointerdown", {
           ...opts,
@@ -81,7 +87,7 @@ async function dragApp(page: Page, fromSel: string, toSel: string) {
           buttons: 1,
           clientX: from.x,
           clientY: from.y,
-        })
+        }),
       );
       for (const [type, buttons] of [
         ["pointermove", 1],
@@ -94,11 +100,11 @@ async function dragApp(page: Page, fromSel: string, toSel: string) {
             buttons,
             clientX: to.x,
             clientY: to.y,
-          })
+          }),
         );
       }
     },
-    { fromSel, toSel, from, to }
+    { fromSel, toSel, from, to },
   );
 }
 
@@ -111,16 +117,33 @@ async function clickApp(page: Page, sel: string) {
     ({ s, at: p }) => {
       const el = document.querySelector<HTMLElement>(s);
       if (!el) throw new Error(`clickApp: 找不到 ${s}`);
-      const opts = { bubbles: true, cancelable: true, pointerId: 11, isPrimary: true };
+      const opts = {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 11,
+        isPrimary: true,
+      };
       el.dispatchEvent(
-        new PointerEvent("pointerdown", { ...opts, button: 0, buttons: 1, clientX: p.x, clientY: p.y })
+        new PointerEvent("pointerdown", {
+          ...opts,
+          button: 0,
+          buttons: 1,
+          clientX: p.x,
+          clientY: p.y,
+        }),
       );
       window.dispatchEvent(
-        new PointerEvent("pointerup", { ...opts, button: 0, buttons: 0, clientX: p.x, clientY: p.y })
+        new PointerEvent("pointerup", {
+          ...opts,
+          button: 0,
+          buttons: 0,
+          clientX: p.x,
+          clientY: p.y,
+        }),
       );
       el.click();
     },
-    { s: sel, at }
+    { s: sel, at },
   );
 }
 
@@ -138,17 +161,19 @@ async function rightClick(page: Page, sel: string) {
           button: 2,
           clientX: x,
           clientY: y,
-        })
+        }),
       );
     },
-    { s: sel, x: at.x, y: at.y }
+    { s: sel, x: at.x, y: at.y },
   );
   await expect(page.locator(MENU)).toBeVisible();
 }
 
 async function clickMenu(page: Page, id: string) {
   await page.evaluate((menuId) => {
-    const el = document.querySelector<HTMLElement>(`[data-menu-id="${menuId}"]`);
+    const el = document.querySelector<HTMLElement>(
+      `[data-menu-id="${menuId}"]`,
+    );
     if (!el) throw new Error(`clickMenu: 菜单里没有 ${menuId}`);
     el.click();
   }, id);
@@ -164,7 +189,7 @@ async function hoverItem(page: Page, id: string) {
         bubbles: true,
         cancelable: true,
         relatedTarget: document.body,
-      })
+      }),
     );
   }, id);
   await expect(page.locator(SUB)).toBeVisible();
@@ -176,10 +201,14 @@ const menuLabel = (page: Page, id: string) =>
 const callsTo = (page: Page, cmd: string) =>
   page.evaluate(
     (c) =>
-      (window as unknown as { __MOCK_CALLS__: Array<{ cmd: string; args: unknown }> })
-        .__MOCK_CALLS__.filter((x) => x.cmd === c)
+      (
+        window as unknown as {
+          __MOCK_CALLS__: Array<{ cmd: string; args: unknown }>;
+        }
+      ).__MOCK_CALLS__
+        .filter((x) => x.cmd === c)
         .map((x) => x.args),
-    cmd
+    cmd,
   );
 
 /** 某一栏的网格现在的样子（DOM 类名 + 级联值 + 盒子高度）。 */
@@ -204,7 +233,7 @@ const itemsOf = (page: Page, name: string) =>
     const g = document.querySelector(sel);
     if (!g) throw new Error(`itemsOf: 找不到 ${sel}`);
     return Array.from(g.querySelectorAll<HTMLElement>(".fence-app")).map(
-      (a) => a.dataset.id || ""
+      (a) => a.dataset.id || "",
     );
   }, gridOf(name));
 
@@ -213,7 +242,9 @@ const recentGrid = "#fenceRecent .fence-grid";
 
 // ── 1. 拖拽 ──────────────────────────────────────────────────────────────────
 
-test("拖拽搬栏**不需要编辑态**：常态下把 Cursor 从「工具」拖进「工作」", async ({ page }) => {
+test("拖拽搬栏**不需要编辑态**：常态下把 Cursor 从「工具」拖进「工作」", async ({
+  page,
+}) => {
   await openBoard(page);
 
   expect(await itemsOf(page, "工具")).toContain("d-cursor-0");
@@ -223,7 +254,8 @@ test("拖拽搬栏**不需要编辑态**：常态下把 Cursor 从「工具」�
 
   // 落盘：这条断言才是「拖拽真的存下来了」—— 界面更新还能靠乐观更新装出来，这条装不出来。
   const [args] = await callsTo(page, "fence_save_order");
-  const layout = (args as { layout: Array<{ name: string; ids: string[] }> }).layout;
+  const layout = (args as { layout: Array<{ name: string; ids: string[] }> })
+    .layout;
   const idsOf = (n: string) => layout.find((l) => l.name === n)?.ids ?? [];
   expect(idsOf("工作")).toContain("d-cursor-0");
   expect(idsOf("工具")).not.toContain("d-cursor-0");
@@ -234,7 +266,9 @@ test("拖拽搬栏**不需要编辑态**：常态下把 Cursor 从「工具」�
   await expect(page.locator(".board.editing")).toHaveCount(0);
 });
 
-test("拖到空白处不落盘；而且拖过之后的**下一次点击照样启动**", async ({ page }) => {
+test("拖到空白处不落盘；而且拖过之后的**下一次点击照样启动**", async ({
+  page,
+}) => {
   await openBoard(page);
 
   // 面板空白（工具栏那一带不在任何 `.fence-grid` 里）→ 没有落点 → 不发命令
@@ -248,7 +282,9 @@ test("拖到空白处不落盘；而且拖过之后的**下一次点击照样启
 
   // 关键：`suppressClick` 只活**一次手势**，漏消费的症状是「拖完之后第一次点图标没反应」。
   await clickApp(page, app("d-feishu-0"));
-  await expect.poll(async () => (await callsTo(page, "fence_launch")).length).toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await callsTo(page, "fence_launch")).length)
+    .toBeGreaterThan(0);
 });
 
 test("系统栏不可拖：sys- 项拖不动，也不发命令", async ({ page }) => {
@@ -275,16 +311,26 @@ test("点标题收起，再点展开；收起态落盘且不闪", async ({ page 
   ]);
 
   // 收起 = 网格**不渲染**（不是 `max-height: 0`），所以用 `getClientRects().length` 判
-  expect((await gridInfo(page, "工作")).visible, "收起后网格还在渲染").toBe(false);
+  expect((await gridInfo(page, "工作")).visible, "收起后网格还在渲染").toBe(
+    false,
+  );
   await expect(page.locator(fenceOf("工作"))).toHaveClass(/is-collapsed/);
-  await expect(page.locator(`${titleOf("工作")} .fence-caret`)).toHaveClass(/is-closed/);
-  await expect(page.locator(titleOf("工作"))).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(`${titleOf("工作")} .fence-caret`)).toHaveClass(
+    /is-closed/,
+  );
+  await expect(page.locator(titleOf("工作"))).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
 
   // 收起的栏**够不着** —— 这同时就是「拖不进收起的分类」的成因（没盒子就没落点）
   const hit = await page.evaluate((sel) => {
     const f = document.querySelector(sel)!;
     const r = f.getBoundingClientRect();
-    const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const el = document.elementFromPoint(
+      r.left + r.width / 2,
+      r.top + r.height / 2,
+    );
     return el ? el.closest(sel) !== null : false;
   }, gridOf("工作"));
   expect(hit, "收起的网格还能被 elementFromPoint 命中").toBe(false);
@@ -299,22 +345,33 @@ test("点标题收起，再点展开；收起态落盘且不闪", async ({ page 
   await expect(page.locator(fenceOf("工作"))).not.toHaveClass(/is-collapsed/);
 });
 
-test("「最近」那一栏不是分类：点它的标题既不收起也不发命令", async ({ page }) => {
+test("「最近」那一栏不是分类：点它的标题既不收起也不发命令", async ({
+  page,
+}) => {
   await openBoard(page);
 
   const before = await page.evaluate((sel) => {
     const el = document.querySelector(sel)!;
-    return { h: Math.round(el.getBoundingClientRect().height), hasCaret: el.parentElement!.querySelector(".fence-caret") !== null };
+    return {
+      h: Math.round(el.getBoundingClientRect().height),
+      hasCaret: el.parentElement!.querySelector(".fence-caret") !== null,
+    };
   }, recentGrid);
 
   await clickSel(page, "#fenceRecent .fence-title");
 
-  expect(await callsTo(page, "fence_save_ui"), "「最近」不该有显示偏好").toEqual([]);
+  expect(
+    await callsTo(page, "fence_save_ui"),
+    "「最近」不该有显示偏好",
+  ).toEqual([]);
   await expect(page.locator("#fenceRecent")).not.toHaveClass(/is-collapsed/);
 
   const after = await page.evaluate((sel) => {
     const el = document.querySelector(sel)!;
-    return { h: Math.round(el.getBoundingClientRect().height), hasCaret: el.parentElement!.querySelector(".fence-caret") !== null };
+    return {
+      h: Math.round(el.getBoundingClientRect().height),
+      hasCaret: el.parentElement!.querySelector(".fence-caret") !== null,
+    };
   }, recentGrid);
   expect(after.h).toBe(before.h);
   // caret 是「这一栏能收起」的视觉承诺 —— 「最近」没有这个承诺，就不该画
@@ -324,20 +381,26 @@ test("「最近」那一栏不是分类：点它的标题既不收起也不发�
 test("落盘失败就回滚并弹窗，不留下一个假装的收起态", async ({ page }) => {
   await openBoard(page);
   await page.evaluate(() => {
-    (window as unknown as { __MOCK_SAVE_UI_THROWS__: boolean }).__MOCK_SAVE_UI_THROWS__ = true;
+    (
+      window as unknown as { __MOCK_SAVE_UI_THROWS__: boolean }
+    ).__MOCK_SAVE_UI_THROWS__ = true;
   });
 
   await clickSel(page, titleOf("工作"));
 
   await expect(page.locator(DIALOG)).toBeVisible();
   // 回滚了：界面必须回到**展开** —— 不回滚的话用户看着一个「已收起」的栏，重启后又自己展开。
-  expect((await gridInfo(page, "工作")).visible, "落盘失败后没有回滚").toBe(true);
+  expect((await gridInfo(page, "工作")).visible, "落盘失败后没有回滚").toBe(
+    true,
+  );
   await expect(page.locator(fenceOf("工作"))).not.toHaveClass(/is-collapsed/);
 });
 
 // ── 3. 右键标题 → 高度 ──────────────────────────────────────────────────────
 
-test("右键标题出**围栏**菜单（收起 / 高度），后面接上空白菜单那几组", async ({ page }) => {
+test("右键标题出**围栏**菜单（收起 / 高度），后面接上空白菜单那几组", async ({
+  page,
+}) => {
   await openBoard(page);
   await rightClick(page, titleOf("工作"));
 
@@ -348,12 +411,16 @@ test("右键标题出**围栏**菜单（收起 / 高度），后面接上空白�
 
   await hoverItem(page, "rows");
   for (const n of [1, 2, 3, 4, 5]) {
-    await expect(page.locator(`${SUB} [data-menu-id="rows-${n}"]`)).toBeVisible();
+    await expect(
+      page.locator(`${SUB} [data-menu-id="rows-${n}"]`),
+    ).toBeVisible();
   }
   await expect(page.locator(`${SUB} [data-menu-id="rows-auto"]`)).toBeVisible();
 });
 
-test("调高度：5 个图标挤进 1 行 → 盒子变矮，「自动」再变回来", async ({ page }) => {
+test("调高度：5 个图标挤进 1 行 → 盒子变矮，「自动」再变回来", async ({
+  page,
+}) => {
   await openBoard(page);
 
   // 「游戏」5 个图标 ÷ 4 列 = 内容 2 行，默认 3 行 → 盒子是内容撑的 2 行，压到 1 行才看得出变化
@@ -370,7 +437,9 @@ test("调高度：5 个图标挤进 1 行 → 盒子变矮，「自动」再变�
   const small = await gridInfo(page, "游戏");
   expect(small.rows).toBe("1");
   expect(small.cls).toContain("rows-1");
-  expect(small.h, `1 行的盒子没有变矮：${before.h} → ${small.h}`).toBeLessThan(before.h);
+  expect(small.h, `1 行的盒子没有变矮：${before.h} → ${small.h}`).toBeLessThan(
+    before.h,
+  );
 
   // 「自动」= 类名回到**裸的** `fence-grid`（尾部不许多空格 —— 样式基线录的是 className 原文）
   await rightClick(page, titleOf("游戏"));
@@ -391,7 +460,9 @@ test("调高度：5 个图标挤进 1 行 → 盒子变矮，「自动」再变�
  * 这一条钉的是那个 **CSS 陷阱**：`工作` / `系统` / 最近 是 `overflow-y: hidden` —— 只把行数
  * 调大而不改 `overflow`，多出来的行会被**裁掉**而不是滚动。`.rows-N` 必须把两者写进同一个选择器。
  */
-test("调高度要连 overflow 一起翻：`工作` 默认 hidden，设成 2 行后能滚", async ({ page }) => {
+test("调高度要连 overflow 一起翻：`工作` 默认 hidden，设成 2 行后能滚", async ({
+  page,
+}) => {
   await openBoard(page);
   expect((await gridInfo(page, "工作")).overflowY).toBe("hidden");
 
@@ -401,13 +472,20 @@ test("调高度要连 overflow 一起翻：`工作` 默认 hidden，设成 2 行
 
   const after = await gridInfo(page, "工作");
   expect(after.rows).toBe("2");
-  expect(after.overflowY, "行数调大了却还是 hidden —— 多出来的行会被裁掉").toBe("auto");
+  expect(after.overflowY, "行数调大了却还是 hidden —— 多出来的行会被裁掉").toBe(
+    "auto",
+  );
 });
 
 // ── 4. 两条回归 ──────────────────────────────────────────────────────────────
 
 /** 一次**分两跳**的拖拽（`dragApp` 只发一个 move，复现不出「拖起来之后再横移」的轨迹）。 */
-async function dragAppVia(page: Page, fromSel: string, viaSel: string, toSel: string) {
+async function dragAppVia(
+  page: Page,
+  fromSel: string,
+  viaSel: string,
+  toSel: string,
+) {
   const from = await centerOf(page, fromSel);
   const via = await centerOf(page, viaSel);
   const to = await centerOf(page, toSel);
@@ -416,21 +494,50 @@ async function dragAppVia(page: Page, fromSel: string, viaSel: string, toSel: st
       const el = document.querySelector(fs);
       if (!el) throw new Error(`dragAppVia: 找不到 ${fs}`);
       const PID = 7;
-      const opts = { bubbles: true, cancelable: true, pointerId: PID, isPrimary: true };
+      const opts = {
+        bubbles: true,
+        cancelable: true,
+        pointerId: PID,
+        isPrimary: true,
+      };
       el.dispatchEvent(
-        new PointerEvent("pointerdown", { ...opts, button: 0, buttons: 1, clientX: from.x, clientY: from.y })
+        new PointerEvent("pointerdown", {
+          ...opts,
+          button: 0,
+          buttons: 1,
+          clientX: from.x,
+          clientY: from.y,
+        }),
       );
       window.dispatchEvent(
-        new PointerEvent("pointermove", { ...opts, button: -1, buttons: 1, clientX: via.x, clientY: via.y })
+        new PointerEvent("pointermove", {
+          ...opts,
+          button: -1,
+          buttons: 1,
+          clientX: via.x,
+          clientY: via.y,
+        }),
       );
       window.dispatchEvent(
-        new PointerEvent("pointermove", { ...opts, button: -1, buttons: 1, clientX: to.x, clientY: to.y })
+        new PointerEvent("pointermove", {
+          ...opts,
+          button: -1,
+          buttons: 1,
+          clientX: to.x,
+          clientY: to.y,
+        }),
       );
       window.dispatchEvent(
-        new PointerEvent("pointerup", { ...opts, button: 0, buttons: 0, clientX: to.x, clientY: to.y })
+        new PointerEvent("pointerup", {
+          ...opts,
+          button: 0,
+          buttons: 0,
+          clientX: to.x,
+          clientY: to.y,
+        }),
       );
     },
-    { fromSel, from, via, to }
+    { fromSel, from, via, to },
   );
 }
 
@@ -448,7 +555,9 @@ test("围栏面板静止时不空转：两条一次性读取不随渲染重复�
 
   const countOf = () =>
     page.evaluate(() => {
-      const calls = (window as unknown as { __MOCK_CALLS__: Array<{ cmd: string }> }).__MOCK_CALLS__;
+      const calls = (
+        window as unknown as { __MOCK_CALLS__: Array<{ cmd: string }> }
+      ).__MOCK_CALLS__;
       const n = (c: string) => calls.filter((x) => x.cmd === c).length;
       return { autostart: n("autostart_get"), icons: n("fence_icons_visible") };
     });
@@ -459,11 +568,11 @@ test("围栏面板静止时不空转：两条一次性读取不随渲染重复�
 
   expect(
     b.autostart - a.autostart,
-    `autostart_get 在静止的 1.5 秒里又发了 ${b.autostart - a.autostart} 次 —— effect 在自转`
+    `autostart_get 在静止的 1.5 秒里又发了 ${b.autostart - a.autostart} 次 —— effect 在自转`,
   ).toBe(0);
   expect(
     b.icons - a.icons,
-    `fence_icons_visible 在静止的 1.5 秒里又发了 ${b.icons - a.icons} 次 —— effect 在自转`
+    `fence_icons_visible 在静止的 1.5 秒里又发了 ${b.icons - a.icons} 次 —— effect 在自转`,
   ).toBe(0);
 });
 
@@ -474,23 +583,30 @@ test("围栏面板静止时不空转：两条一次性读取不随渲染重复�
  * 松手时指针压在标题上」= 搬栏 + 那一栏被收起。真鼠标轨迹在 e2e 里发不出来（见文件头），
  * 所以显式补发那一下 click（浏览器在 pointerup 之后就是会发它，是**忠实**还原，不是造数据）。
  */
-test("拖拽落点在标题条上时，收尾那一下 click 不该把这一栏收起", async ({ page }) => {
+test("拖拽落点在标题条上时，收尾那一下 click 不该把这一栏收起", async ({
+  page,
+}) => {
   await openBoard(page);
 
   // 先经过「工作」的网格（立 targetFence = 工作），再落到「工作」的标题上松手
   await dragAppVia(page, app("d-cursor-0"), gridOf("工作"), titleOf("工作"));
 
   // 拖拽本身要真的发生 —— 否则这条会因为「什么都没拖」而假绿
-  expect(await callsTo(page, "fence_save_order"), "拖拽没生效，这条就测不到 click").toHaveLength(1);
+  expect(
+    await callsTo(page, "fence_save_order"),
+    "拖拽没生效，这条就测不到 click",
+  ).toHaveLength(1);
 
   // 浏览器在 pointerup 之后补发的那个 click，落点就是标题条
   await clickSel(page, titleOf("工作"));
 
   expect(
     await callsTo(page, "fence_save_ui"),
-    "拖拽收尾的 click 被当成了「点标题收起」—— 搬个图标顺手把栏收起来了"
+    "拖拽收尾的 click 被当成了「点标题收起」—— 搬个图标顺手把栏收起来了",
   ).toEqual([]);
-  expect((await gridInfo(page, "工作")).visible, "「工作」被误收起了").toBe(true);
+  expect((await gridInfo(page, "工作")).visible, "「工作」被误收起了").toBe(
+    true,
+  );
 });
 
 test("收起与高度是两个独立字段：收起之后高度照旧记着", async ({ page }) => {

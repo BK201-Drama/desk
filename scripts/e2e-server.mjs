@@ -8,7 +8,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function run(command, args) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd: root, stdio: "inherit", shell: true });
+    const child = spawn(command, args, {
+      cwd: root,
+      stdio: "inherit",
+      shell: true,
+    });
     child.on("exit", (code) => resolve(code ?? 1));
   });
 }
@@ -34,7 +38,15 @@ await freeE2EPort();
 const viteBin = path.join(root, "node_modules", "vite", "bin", "vite.js");
 const preview = spawn(
   process.execPath,
-  [viteBin, "preview", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  [
+    viteBin,
+    "preview",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    String(port),
+    "--strictPort",
+  ],
   { cwd: root, stdio: "inherit" },
 );
 

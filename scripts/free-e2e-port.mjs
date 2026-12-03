@@ -9,8 +9,18 @@ function sleep(ms) {
 function listeningPids() {
   if (process.platform !== "win32") {
     try {
-      const out = execFileSync("lsof", ["-ti", `tcp:${port}`], { encoding: "utf8" });
-      return [...new Set(out.trim().split(/\s+/).map(Number).filter((pid) => pid > 0))];
+      const out = execFileSync("lsof", ["-ti", `tcp:${port}`], {
+        encoding: "utf8",
+      });
+      return [
+        ...new Set(
+          out
+            .trim()
+            .split(/\s+/)
+            .map(Number)
+            .filter((pid) => pid > 0),
+        ),
+      ];
     } catch {
       return [];
     }
@@ -30,15 +40,21 @@ function listeningPids() {
 function processName(pid) {
   if (process.platform !== "win32") {
     try {
-      return execFileSync("ps", ["-p", String(pid), "-o", "comm="], { encoding: "utf8" }).trim();
+      return execFileSync("ps", ["-p", String(pid), "-o", "comm="], {
+        encoding: "utf8",
+      }).trim();
     } catch {
       return "";
     }
   }
   try {
-    const out = execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], {
-      encoding: "utf8",
-    });
+    const out = execFileSync(
+      "tasklist",
+      ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"],
+      {
+        encoding: "utf8",
+      },
+    );
     return out.match(/^"([^"]+)"/)?.[1] ?? "";
   } catch {
     return "";
@@ -48,7 +64,9 @@ function processName(pid) {
 function killTree(pid) {
   try {
     if (process.platform === "win32") {
-      execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+      execFileSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+        stdio: "ignore",
+      });
     } else {
       process.kill(pid, "SIGTERM");
     }
@@ -62,7 +80,8 @@ export async function freeE2EPort() {
     const pids = listeningPids();
     if (pids.length === 0) return;
     for (const pid of pids) {
-      if (/^(node|npm|cmd|vite)(\.exe)?$/i.test(processName(pid))) killTree(pid);
+      if (/^(node|npm|cmd|vite)(\.exe)?$/i.test(processName(pid)))
+        killTree(pid);
     }
     await sleep(200);
   }

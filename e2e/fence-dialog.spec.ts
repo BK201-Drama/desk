@@ -23,7 +23,10 @@ import { fileURLToPath } from "node:url";
  * 事件**必须从框里的元素往上冒** —— 直接派到 `document` 上它永远收不到。
  */
 
-const MOCK_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), "tauri-mock.js");
+const MOCK_PATH = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "tauri-mock.js",
+);
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript({ path: MOCK_PATH });
@@ -37,7 +40,8 @@ const CANCEL = '[data-testid="fence-dialog-cancel"]';
 const TITLE = '[data-testid="fence-dialog-title"]';
 const DETAIL = '[data-testid="fence-dialog-detail"]';
 
-const app = (id: string) => `#fences .fence:not(#fenceRecent) .fence-app[data-id="${id}"]`;
+const app = (id: string) =>
+  `#fences .fence:not(#fenceRecent) .fence-app[data-id="${id}"]`;
 
 async function openBoard(page: Page) {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -57,10 +61,10 @@ async function rightClick(page: Page, selector: string, x: number, y: number) {
           button: 2,
           clientX: cx,
           clientY: cy,
-        })
+        }),
       );
     },
-    { sel: selector, cx: x, cy: y }
+    { sel: selector, cx: x, cy: y },
   );
   await expect(page.locator(MENU)).toBeVisible();
 }
@@ -68,7 +72,9 @@ async function rightClick(page: Page, selector: string, x: number, y: number) {
 /** 点一个菜单项。用 `el.click()`（理由见文件头：真实鼠标在这里点不动）。 */
 async function clickMenu(page: Page, id: string) {
   await page.evaluate((menuId) => {
-    const el = document.querySelector<HTMLElement>(`[data-menu-id="${menuId}"]`);
+    const el = document.querySelector<HTMLElement>(
+      `[data-menu-id="${menuId}"]`,
+    );
     if (!el) throw new Error(`clickMenu: 菜单里没有 ${menuId}`);
     el.click();
   }, id);
@@ -87,11 +93,14 @@ async function typeInDialog(page: Page, text: string) {
     ({ sel, value }) => {
       const input = document.querySelector<HTMLInputElement>(sel);
       if (!input) throw new Error(`typeInDialog: 找不到 ${sel}`);
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
       setter.call(input, value);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     },
-    { sel: INPUT, value: text }
+    { sel: INPUT, value: text },
   );
 }
 
@@ -117,20 +126,29 @@ async function pressIn(page: Page, key: string, sel = INPUT) {
       const el = document.querySelector(sel);
       if (!el) throw new Error(`pressIn: 找不到 ${sel}`);
       el.dispatchEvent(
-        new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true })
+        new KeyboardEvent("keydown", {
+          key,
+          code: key,
+          bubbles: true,
+          cancelable: true,
+        }),
       );
     },
-    { sel, key }
+    { sel, key },
   );
 }
 
 const callsTo = (page: Page, cmd: string) =>
   page.evaluate(
     (c) =>
-      (window as unknown as { __MOCK_CALLS__: Array<{ cmd: string; args: unknown }> })
-        .__MOCK_CALLS__.filter((x) => x.cmd === c)
+      (
+        window as unknown as {
+          __MOCK_CALLS__: Array<{ cmd: string; args: unknown }>;
+        }
+      ).__MOCK_CALLS__
+        .filter((x) => x.cmd === c)
         .map((x) => x.args),
-    cmd
+    cmd,
   );
 
 /** 「借键盘」这条通道的有序记录，映射成 true=借 / false=还。 */
@@ -151,9 +169,13 @@ const keyboard = async (page: Page) =>
  * 不拖慢的话「先借后渲染」和「先渲染后借」在断言上长得一模一样，
  * 这条会变成一条永远绿的假护栏（`__MOCK_KEYBOARD_DELAY_MS__` 就是为它加的）。
  */
-test("租约没到手不渲染：借键盘这条 IPC 在路上时，屏幕上不该有框", async ({ page }) => {
+test("租约没到手不渲染：借键盘这条 IPC 在路上时，屏幕上不该有框", async ({
+  page,
+}) => {
   await page.addInitScript(() => {
-    (window as unknown as { __MOCK_KEYBOARD_DELAY_MS__?: number }).__MOCK_KEYBOARD_DELAY_MS__ = 300;
+    (
+      window as unknown as { __MOCK_KEYBOARD_DELAY_MS__?: number }
+    ).__MOCK_KEYBOARD_DELAY_MS__ = 300;
   });
   await openBoard(page);
 
@@ -163,9 +185,10 @@ test("租约没到手不渲染：借键盘这条 IPC 在路上时，屏幕上不
   // 往「借」的路上看：这三次 IPC（开菜单借 / 关菜单还 / 框自己借）各要 300ms，
   // 150ms 时框连影子都不该有。
   await page.waitForTimeout(150);
-  await expect(page.locator(DIALOG), "租约还没到手就渲染了 —— 真机上这一刻打不进字").toHaveCount(
-    0
-  );
+  await expect(
+    page.locator(DIALOG),
+    "租约还没到手就渲染了 —— 真机上这一刻打不进字",
+  ).toHaveCount(0);
 
   await expect(page.locator(DIALOG)).toBeVisible({ timeout: 5_000 });
   // 框出现的同一刻输入框就该握着焦点，不然「看得见、打不进」还是会发生
@@ -193,9 +216,9 @@ test("回车 = 主按钮：提交并补回扩展名", async ({ page }) => {
   await pressIn(page, "Enter");
   await expect(page.locator(DIALOG)).toHaveCount(0);
 
-  await expect.poll(async () => callsTo(page, "fence_rename")).toEqual([
-    { path: "C:\\Desktop\\Cursor.lnk", newName: "新名字.lnk" },
-  ]);
+  await expect
+    .poll(async () => callsTo(page, "fence_rename"))
+    .toEqual([{ path: "C:\\Desktop\\Cursor.lnk", newName: "新名字.lnk" }]);
 });
 
 test("输入框清空时主按钮禁用，回车也发不出命令", async ({ page }) => {
@@ -231,9 +254,13 @@ test("点遮罩（框外面）算取消", async ({ page }) => {
  *
  * 顺带钉住 alert 那一档的形状：**没有取消**（它只报信，不提问），原文进 `detail`。
  */
-test("命令失败 → 自己的 alert：只有「知道了」，错误原文在 detail 里", async ({ page }) => {
+test("命令失败 → 自己的 alert：只有「知道了」，错误原文在 detail 里", async ({
+  page,
+}) => {
   await page.addInitScript(() => {
-    (window as unknown as { __MOCK_FAIL_CMDS__?: string[] }).__MOCK_FAIL_CMDS__ = ["fence_delete"];
+    (
+      window as unknown as { __MOCK_FAIL_CMDS__?: string[] }
+    ).__MOCK_FAIL_CMDS__ = ["fence_delete"];
   });
   await openBoard(page);
 
@@ -262,19 +289,28 @@ test("搜索态下开弹窗：Escape 只关框，不清搜索框", async ({ page
   await openBoard(page);
   await page.evaluate(() => {
     const btn = document.querySelector<HTMLButtonElement>(
-      '.head-actions button[aria-label="搜索图标"]'
+      '.head-actions button[aria-label="搜索图标"]',
     );
     if (!btn) throw new Error("找不到搜索图标按钮");
     btn.click();
   });
-  await page.waitForSelector(".fence-search", { state: "visible", timeout: 5_000 });
+  await page.waitForSelector(".fence-search", {
+    state: "visible",
+    timeout: 5_000,
+  });
   await page.evaluate(() => {
     const input = document.querySelector<HTMLInputElement>(".fence-search")!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
     setter.call(input, "e");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await page.waitForSelector(".fence-search-row", { state: "visible", timeout: 10_000 });
+  await page.waitForSelector(".fence-search-row", {
+    state: "visible",
+    timeout: 10_000,
+  });
 
   await rightClick(page, ".fence-search-row", 900, 300);
   await clickMenu(page, "rename");
@@ -282,5 +318,8 @@ test("搜索态下开弹窗：Escape 只关框，不清搜索框", async ({ page
 
   await pressIn(page, "Escape");
   await expect(page.locator(DIALOG)).toHaveCount(0);
-  await expect(page.locator(".fence-search"), "Escape 顺手把搜索清了").toHaveValue("e");
+  await expect(
+    page.locator(".fence-search"),
+    "Escape 顺手把搜索清了",
+  ).toHaveValue("e");
 });

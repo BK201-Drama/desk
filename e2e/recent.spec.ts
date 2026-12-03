@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const MOCK_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
-  "tauri-mock.js"
+  "tauri-mock.js",
 );
 
 test.beforeEach(async ({ page }) => {
@@ -44,16 +44,24 @@ const recentLabels = (page: Page) =>
  * `el.click()` 派发的是真的冒泡 click 事件，React 的根委托照样收得到。
  */
 async function clickApp(page: Page, id: string) {
-  await page.locator(`#fences .fence-app[data-id="${id}"]`).first().evaluate((el) => {
-    (el as HTMLButtonElement).click();
-  });
+  await page
+    .locator(`#fences .fence-app[data-id="${id}"]`)
+    .first()
+    .evaluate((el) => {
+      (el as HTMLButtonElement).click();
+    });
 }
 
 /** 派发一个 keydown。同理，page.keyboard.press 在这里会挂。 */
 const pressKey = (page: Page, key: string) =>
   page.evaluate((k) => {
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: k, code: k, bubbles: true, cancelable: true })
+      new KeyboardEvent("keydown", {
+        key: k,
+        code: k,
+        bubbles: true,
+        cancelable: true,
+      }),
     );
   }, key);
 
@@ -63,13 +71,13 @@ const typeInto = (page: Page, selector: string, value: string) =>
     ({ sel, val }) => {
       const input = document.querySelector<HTMLInputElement>(sel);
       if (!input) throw new Error(`${sel} not found`);
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
-        input,
-        val
-      );
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!.call(input, val);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     },
-    { sel: selector, val: value }
+    { sel: selector, val: value },
   );
 
 test("「最近」按磁盘顺序渲染，最多 4 条", async ({ page }) => {
@@ -89,12 +97,9 @@ test("点击围栏里的图标 → 进「最近」首位，总数仍是 4", asyn
   // Terraria 在开局那 4 条之外，且排在 游戏 围栏里（不在 工作/工具 的最近里）
   await clickApp(page, "d-terraria-0");
 
-  await expect.poll(() => recentLabels(page)).toEqual([
-    "Terraria",
-    "飞书",
-    "Cursor",
-    "英雄联盟",
-  ]);
+  await expect
+    .poll(() => recentLabels(page))
+    .toEqual(["Terraria", "飞书", "Cursor", "英雄联盟"]);
   // 第 5 条 Obsidian 被挤出去 —— 上限是 4，不是 5
   await expect(page.locator("#fenceRecent .fence-app")).toHaveCount(4);
 });
@@ -110,9 +115,15 @@ test("搜索后回车启动 → 同样进「最近」", async ({ page }) => {
   await expect.poll(() => recentLabels(page)).toHaveLength(4);
 
   await pressKey(page, "/");
-  await page.waitForSelector(".fence-search", { state: "visible", timeout: 5_000 });
+  await page.waitForSelector(".fence-search", {
+    state: "visible",
+    timeout: 5_000,
+  });
   await typeInto(page, ".fence-search", "powershell");
-  await page.waitForSelector(".fence-search-row", { state: "visible", timeout: 10_000 });
+  await page.waitForSelector(".fence-search-row", {
+    state: "visible",
+    timeout: 10_000,
+  });
 
   // 只命中 PowerShell 一条，所以 selected(=0) 就是指它，回车无需先按方向键
   await expect(page.locator(".fence-search-row")).toHaveCount(1);
@@ -122,12 +133,9 @@ test("搜索后回车启动 → 同样进「最近」", async ({ page }) => {
   await pressKey(page, "Escape");
   await expect(page.locator("#fenceRecent")).toBeVisible();
 
-  await expect.poll(() => recentLabels(page)).toEqual([
-    "PowerShell",
-    "飞书",
-    "Cursor",
-    "英雄联盟",
-  ]);
+  await expect
+    .poll(() => recentLabels(page))
+    .toEqual(["PowerShell", "飞书", "Cursor", "英雄联盟"]);
 });
 
 /**
@@ -138,7 +146,9 @@ test("搜索后回车启动 → 同样进「最近」", async ({ page }) => {
  */
 test("最近列表为空时整行不渲染，且不报错", async ({ page }) => {
   await page.addInitScript(() => {
-    (window as unknown as { __MOCK_RECENT_EMPTY__?: boolean }).__MOCK_RECENT_EMPTY__ = true;
+    (
+      window as unknown as { __MOCK_RECENT_EMPTY__?: boolean }
+    ).__MOCK_RECENT_EMPTY__ = true;
   });
   const errors: string[] = [];
   page.on("pageerror", (err) => errors.push(err.message));
@@ -152,9 +162,12 @@ test("最近列表为空时整行不渲染，且不报错", async ({ page }) => 
   await expect(page.locator("#fenceRecent")).toHaveCount(0);
 
   const critical = errors.filter((e) => {
-    if (/github_snapshot|multica_snapshot|remind_list|fence_|qqmusic_/i.test(e)) return false;
+    if (/github_snapshot|multica_snapshot|remind_list|fence_|qqmusic_/i.test(e))
+      return false;
     if (/favicon|React DevTools/i.test(e)) return false;
-    return /React|Minified React|recent|Invariant/i.test(e) || e.includes("Uncaught");
+    return (
+      /React|Minified React|recent|Invariant/i.test(e) || e.includes("Uncaught")
+    );
   });
   expect(critical, critical.join("\n")).toEqual([]);
 });

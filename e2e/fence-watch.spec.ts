@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 const MOCK_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
-  "tauri-mock.js"
+  "tauri-mock.js",
 );
 
 test.beforeEach(async ({ page }) => {
@@ -51,7 +51,12 @@ async function emitNewFolder(page: Page, icon: string | null) {
     const w = window as unknown as {
       __FENCE_FIXTURE__: () => Array<{
         name: string;
-        items: Array<{ id: string; label: string; path: string; icon: string | null }>;
+        items: Array<{
+          id: string;
+          label: string;
+          path: string;
+          icon: string | null;
+        }>;
       }>;
       __deskEmit: (event: string, payload: unknown) => number;
     };
@@ -90,7 +95,9 @@ const boardItem = (page: Page, id: string) =>
  */
 const faceStyle = (page: Page) =>
   page
-    .locator('#fences .fence:not(#fenceRecent) .fence-app[data-id="user:新文件夹"] .face')
+    .locator(
+      '#fences .fence:not(#fenceRecent) .fence-app[data-id="user:新文件夹"] .face',
+    )
     .evaluate((el) => el.getAttribute("style") ?? "");
 
 test("后端推来新看板 → 前端换掉旧的那一帧", async ({ page }) => {
@@ -103,11 +110,14 @@ test("后端推来新看板 → 前端换掉旧的那一帧", async ({ page }) =
 
   // 事件真的送到了前端。这是「桥断没断」的判据 —— 少了它，
   // 后面就算全绿也可能只是因为断言恰好对着一份没变的 DOM。
-  expect(delivered, "fence:changed 没有送达任何监听者（bootstrap 的桥或 useFences 的订阅断了）").toBeGreaterThan(0);
+  expect(
+    delivered,
+    "fence:changed 没有送达任何监听者（bootstrap 的桥或 useFences 的订阅断了）",
+  ).toBeGreaterThan(0);
 
   await expect(boardItem(page, "user:新文件夹")).toHaveCount(1);
   await expect(
-    page.locator('#fences .fence-app[data-id="user:新文件夹"] .label')
+    page.locator('#fences .fence-app[data-id="user:新文件夹"] .label'),
   ).toHaveText("新文件夹");
 
   // 被删掉的那项必须**消失** —— 证明是整帧替换，不是往旧列表里追加
@@ -124,9 +134,10 @@ test("第二拍：同一个项从空方块换成真图标", async ({ page }) => 
 
   await emitNewFolder(page, null);
   await expect(boardItem(page, "user:新文件夹")).toHaveCount(1);
-  expect(await faceStyle(page), "第一拍应当还没有图标（占位渐变，没有 url()）").not.toContain(
-    "url("
-  );
+  expect(
+    await faceStyle(page),
+    "第一拍应当还没有图标（占位渐变，没有 url()）",
+  ).not.toContain("url(");
 
   await emitNewFolder(page, "/icons/user_新文件夹.png");
   await expect.poll(() => faceStyle(page)).toContain("user_新文件夹.png");
@@ -157,12 +168,11 @@ test("推送空看板不报错且不留残影", async ({ page }) => {
   await expect(boardItem(page, "d-lol-0")).toHaveCount(1);
 
   await page.evaluate(() => {
-    (window as unknown as { __deskEmit: (e: string, p: unknown) => number }).__deskEmit(
-      "fence:changed",
-      []
-    );
+    (
+      window as unknown as { __deskEmit: (e: string, p: unknown) => number }
+    ).__deskEmit("fence:changed", []);
   });
 
-  await expect(page.locator('#fences .fence-app')).toHaveCount(0);
+  await expect(page.locator("#fences .fence-app")).toHaveCount(0);
   expect(errors, errors.join("\n")).toEqual([]);
 });

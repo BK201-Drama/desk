@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 
 const MOCK_PATH = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
-  "tauri-mock.js"
+  "tauri-mock.js",
 );
 
 test.beforeEach(async ({ page }) => {
@@ -49,12 +49,15 @@ async function openBoard(page: Page) {
 async function openFenceSearch(page: Page) {
   await page.evaluate(() => {
     const btn = document.querySelector<HTMLButtonElement>(
-      '.head-actions button[aria-label="搜索图标"]'
+      '.head-actions button[aria-label="搜索图标"]',
     );
-    if (!btn) throw new Error('找不到搜索图标按钮');
+    if (!btn) throw new Error("找不到搜索图标按钮");
     btn.click();
   });
-  await page.waitForSelector(".fence-search", { state: "visible", timeout: 5_000 });
+  await page.waitForSelector(".fence-search", {
+    state: "visible",
+    timeout: 5_000,
+  });
 }
 
 const MENU = '[data-testid="fence-menu"]';
@@ -84,11 +87,14 @@ async function typeInDialog(page: Page, text: string) {
     ({ sel, value }) => {
       const input = document.querySelector<HTMLInputElement>(sel);
       if (!input) throw new Error(`typeInDialog: 找不到 ${sel}`);
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )!.set!;
       setter.call(input, value);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     },
-    { sel: DIALOG_INPUT, value: text }
+    { sel: DIALOG_INPUT, value: text },
   );
 }
 
@@ -101,7 +107,8 @@ async function typeInDialog(page: Page, text: string) {
  * `querySelector` 会挑到「最近」那一份，Playwright 的 locator 更是直接报
  * strict mode violation。
  */
-const app = (id: string) => `#fences .fence:not(#fenceRecent) .fence-app[data-id="${id}"]`;
+const app = (id: string) =>
+  `#fences .fence:not(#fenceRecent) .fence-app[data-id="${id}"]`;
 
 const menuItem = (page: Page, id: string) =>
   page.locator(`${MENU} [data-menu-id="${id}"]`);
@@ -109,7 +116,9 @@ const menuItem = (page: Page, id: string) =>
 /** 点一个菜单项。用 `el.click()`（recent.spec.ts 的 clickApp 同源），理由见文件头。 */
 async function clickMenu(page: Page, id: string) {
   await page.evaluate((menuId) => {
-    const el = document.querySelector<HTMLElement>(`[data-menu-id="${menuId}"]`);
+    const el = document.querySelector<HTMLElement>(
+      `[data-menu-id="${menuId}"]`,
+    );
     if (!el) throw new Error(`clickMenu: 菜单里没有 ${menuId}`);
     el.click();
   }, id);
@@ -128,10 +137,10 @@ async function rightClick(page: Page, selector: string, x: number, y: number) {
           button: 2,
           clientX: cx,
           clientY: cy,
-        })
+        }),
       );
     },
-    { sel: selector, cx: x, cy: y }
+    { sel: selector, cx: x, cy: y },
   );
   await expect(page.locator(MENU)).toBeVisible();
 }
@@ -153,7 +162,7 @@ async function hoverItem(page: Page, id: string) {
         bubbles: true,
         cancelable: true,
         relatedTarget: document.body,
-      })
+      }),
     );
   }, id);
   await expect(page.locator(SUB)).toBeVisible();
@@ -163,19 +172,24 @@ async function hoverItem(page: Page, id: string) {
 const callsTo = (page: Page, cmd: string) =>
   page.evaluate(
     (c) =>
-      (window as unknown as { __MOCK_CALLS__: Array<{ cmd: string; args: unknown }> })
-        .__MOCK_CALLS__.filter((x) => x.cmd === c)
+      (
+        window as unknown as {
+          __MOCK_CALLS__: Array<{ cmd: string; args: unknown }>;
+        }
+      ).__MOCK_CALLS__
+        .filter((x) => x.cmd === c)
         .map((x) => x.args),
-    cmd
+    cmd,
   );
 
 /** 「后端推一帧」。返回送达的回调数 —— 0 说明桥断了，不是「界面没更新」。 */
 const pushFrame = (page: Page) =>
   page.evaluate(() =>
-    (window as unknown as { __MOCK_PUSH__: () => number }).__MOCK_PUSH__()
+    (window as unknown as { __MOCK_PUSH__: () => number }).__MOCK_PUSH__(),
   );
 
-const closeMenu = async (page: Page) => expect(page.locator(MENU)).toHaveCount(0);
+const closeMenu = async (page: Page) =>
+  expect(page.locator(MENU)).toHaveCount(0);
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -195,19 +209,25 @@ test("右键条目 → 菜单出现在点击点上，且不进入编辑态", asy
   expect(Math.abs(box.left - 900), `left=${box.left}`).toBeLessThanOrEqual(2);
   expect(Math.abs(box.top - 300), `top=${box.top}`).toBeLessThanOrEqual(2);
   // 点击点必须真的落在菜单里 —— 只比 left/top 的话，一个宽 0 的菜单也能通过
-  expect(900 <= box.right && 300 <= box.bottom, "点击点落在菜单矩形之外").toBe(true);
+  expect(900 <= box.right && 300 <= box.bottom, "点击点落在菜单矩形之外").toBe(
+    true,
+  );
 
   // spec §7.3：右键菜单全程不进入编辑模式
   await expect(page.locator(".board.editing")).toHaveCount(0);
 });
 
-test("点菜单外 / Escape 都能关；Escape 不会顺手清空搜索框", async ({ page }) => {
+test("点菜单外 / Escape 都能关；Escape 不会顺手清空搜索框", async ({
+  page,
+}) => {
   await openBoard(page);
 
   // ① 点菜单外面
   await rightClick(page, app("d-cursor-0"), 900, 300);
   await page.evaluate(() => {
-    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    document.body.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true }),
+    );
   });
   await closeMenu(page);
 
@@ -217,7 +237,11 @@ test("点菜单外 / Escape 都能关；Escape 不会顺手清空搜索框", asy
     const input = document.querySelector(".fence-search");
     if (!input) throw new Error(".fence-search not found");
     input.dispatchEvent(
-      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })
+      new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+      }),
     );
   });
   await closeMenu(page);
@@ -225,22 +249,35 @@ test("点菜单外 / Escape 都能关；Escape 不会顺手清空搜索框", asy
   // ③ Escape 关菜单 —— 且**不能**同时把搜索框清掉（`FencePanel` 里 `Escape` 的 keydown 消费者）
   await page.evaluate(() => {
     const input = document.querySelector<HTMLInputElement>(".fence-search")!;
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
     setter.call(input, "e");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await page.waitForSelector(".fence-search-row", { state: "visible", timeout: 10_000 });
+  await page.waitForSelector(".fence-search-row", {
+    state: "visible",
+    timeout: 10_000,
+  });
   await rightClick(page, ".fence-search-panel", 900, 300);
   await page.evaluate(() => {
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
   });
   await closeMenu(page);
   await expect(page.locator(".fence-search")).toHaveValue("e");
 });
 
-test("文件项给全菜单；目录项没有「打开方式」；sys 项只有「打开」", async ({ page }) => {
+test("文件项给全菜单；目录项没有「打开方式」；sys 项只有「打开」", async ({
+  page,
+}) => {
   await openBoard(page);
 
   await rightClick(page, app("d-cursor-0"), 900, 300);
@@ -259,7 +296,12 @@ test("文件项给全菜单；目录项没有「打开方式」；sys 项只有�
   }
   await page.evaluate(() => {
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
   });
   await closeMenu(page);
@@ -271,7 +313,12 @@ test("文件项给全菜单；目录项没有「打开方式」；sys 项只有�
   await expect(menuItem(page, "open-with")).toHaveCount(0);
   await page.evaluate(() => {
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
   });
   await closeMenu(page);
@@ -280,12 +327,23 @@ test("文件项给全菜单；目录项没有「打开方式」；sys 项只有�
   await rightClick(page, app("sys-recycle"), 900, 300);
   await expect(page.locator(`${MENU} [role="menuitem"]`)).toHaveCount(1);
   await expect(menuItem(page, "open")).toHaveCount(1);
-  for (const forbidden of ["properties", "open-with", "rename", "delete", "send-to"]) {
-    await expect(menuItem(page, forbidden), `sys 上不该有 ${forbidden}`).toHaveCount(0);
+  for (const forbidden of [
+    "properties",
+    "open-with",
+    "rename",
+    "delete",
+    "send-to",
+  ]) {
+    await expect(
+      menuItem(page, forbidden),
+      `sys 上不该有 ${forbidden}`,
+    ).toHaveCount(0);
   }
 });
 
-test("「打开」走的是 doLaunch —— fence_launch 与 recent_push 都带同一个 id", async ({ page }) => {
+test("「打开」走的是 doLaunch —— fence_launch 与 recent_push 都带同一个 id", async ({
+  page,
+}) => {
   await openBoard(page);
   await rightClick(page, app("d-feishu-0"), 900, 300);
   await clickMenu(page, "open");
@@ -300,11 +358,18 @@ test("「打开」走的是 doLaunch —— fence_launch 与 recent_push 都带�
     .toEqual([{ id: "d-feishu-0" }]);
 });
 
-test("新建文本文档：命令参数正确，推一帧后新项出现在看板上", async ({ page }) => {
+test("新建文本文档：命令参数正确，推一帧后新项出现在看板上", async ({
+  page,
+}) => {
   await openBoard(page);
 
   // 空白处（围栏标题不是 .fence-app，所以是 blank 目标）
-  await rightClick(page, '#fences .fence[data-name="游戏"] .fence-title', 900, 300);
+  await rightClick(
+    page,
+    '#fences .fence[data-name="游戏"] .fence-title',
+    900,
+    300,
+  );
   await expect(menuItem(page, "new")).toHaveCount(1);
   // 空白处没有条目，所以不该出现那些要落到具体文件上的项
   await expect(menuItem(page, "rename")).toHaveCount(0);
@@ -315,18 +380,19 @@ test("新建文本文档：命令参数正确，推一帧后新项出现在看�
   await clickMenu(page, "new-txt");
   await closeMenu(page);
 
-  await expect.poll(async () => callsTo(page, "fence_create")).toEqual([
-    { name: "新建文本文档", kind: "txt", target: null },
-  ]);
+  await expect
+    .poll(async () => callsTo(page, "fence_create"))
+    .toEqual([{ name: "新建文本文档", kind: "txt", target: null }]);
 
   // 后端写完了。真机上接下来由 watcher 推一帧 —— mock 里就是这一步。
-  expect(await pushFrame(page), "fence:changed 没有送达（mock 的桥断了）").toBeGreaterThan(0);
-  await expect(
-    page.locator(app("d-new-1"))
-  ).toHaveCount(1);
-  await expect(
-    page.locator(`${app("d-new-1")} .label`)
-  ).toHaveText("新建文本文档");
+  expect(
+    await pushFrame(page),
+    "fence:changed 没有送达（mock 的桥断了）",
+  ).toBeGreaterThan(0);
+  await expect(page.locator(app("d-new-1"))).toHaveCount(1);
+  await expect(page.locator(`${app("d-new-1")} .label`)).toHaveText(
+    "新建文本文档",
+  );
 });
 
 test("重命名：对话框初值是 path 的文件名，提交时补回扩展名且参数名是 camelCase", async ({
@@ -354,12 +420,14 @@ test("重命名：对话框初值是 path 的文件名，提交时补回扩展�
   await clickIn(page, DIALOG_OK);
   await expect(page.locator(DIALOG)).toHaveCount(0);
 
-  await expect.poll(async () => callsTo(page, "fence_rename")).toEqual([
-    // newName（不是 new_name）+ 补回了 `.lnk`。两件事各有一个坑：
-    //   · 参数名写错在**真机**上是 invalid args，mock 里看不出来
-    //   · 不补扩展名会把 `Cursor.lnk` 改成没有扩展名的 `Cursor`，快捷方式当场失效
-    { path: "C:\\Desktop\\Cursor.lnk", newName: "新名字.lnk" },
-  ]);
+  await expect
+    .poll(async () => callsTo(page, "fence_rename"))
+    .toEqual([
+      // newName（不是 new_name）+ 补回了 `.lnk`。两件事各有一个坑：
+      //   · 参数名写错在**真机**上是 invalid args，mock 里看不出来
+      //   · 不补扩展名会把 `Cursor.lnk` 改成没有扩展名的 `Cursor`，快捷方式当场失效
+      { path: "C:\\Desktop\\Cursor.lnk", newName: "新名字.lnk" },
+    ]);
 
   expect(native, "重命名不该再弹原生 prompt").toEqual([]);
 });
@@ -435,7 +503,12 @@ test("键盘租约：开菜单借、关菜单还；对话框全程握着租约",
   // ② Escape 关掉 → 还（不还的话看板从此点一下就抢焦点）
   await page.evaluate(() => {
     document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true })
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        code: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
     );
   });
   await closeMenu(page);
@@ -447,13 +520,15 @@ test("键盘租约：开菜单借、关菜单还；对话框全程握着租约",
   await expect(page.locator(DIALOG)).toBeVisible();
   // 框已经在屏幕上了 ⇒ 借必然在手上：拿不到租约这个框**根本不渲染**
   // （`FenceDialog.tsx` 的 `ready`）。所以这一条不是在数 IPC，是在钉不变式。
-  await expect.poll(keyboard).toEqual([
-    { active: true },
-    { active: false },
-    { active: true },
-    { active: false },
-    { active: true },
-  ]);
+  await expect
+    .poll(keyboard)
+    .toEqual([
+      { active: true },
+      { active: false },
+      { active: true },
+      { active: false },
+      { active: true },
+    ]);
 
   await clickIn(page, DIALOG_OK);
   await expect.poll(async () => callsTo(page, "fence_rename")).toHaveLength(1);
@@ -466,8 +541,8 @@ test("键盘租约：开菜单借、关菜单还；对话框全程握着租约",
     ).__MOCK_CALLS__
       .filter((c) => c.cmd === "set_keyboard_input" || c.cmd === "fence_rename")
       .map((c) =>
-        c.cmd === "fence_rename" ? "rename" : c.args.active ? "借" : "还"
-      )
+        c.cmd === "fence_rename" ? "rename" : c.args.active ? "借" : "还",
+      ),
   );
 
   // 读法：借(开菜单) → 还(Esc) → 借(再开) → 还(pick 先关菜单) → 借(框挂载) →
@@ -499,7 +574,7 @@ test("键盘租约：开菜单借、关菜单还；对话框全程握着租约",
     const input = document.querySelector<HTMLInputElement>(".fence-search")!;
     input.blur(); // 释放排进 0ms 定时器，此刻还没跑
     const el = document.querySelector(
-      '#fences .fence:not(#fenceRecent) .fence-app[data-id="d-cursor-0"]'
+      '#fences .fence:not(#fenceRecent) .fence-app[data-id="d-cursor-0"]',
     );
     if (!el) throw new Error("找不到 d-cursor-0");
     el.dispatchEvent(
@@ -509,18 +584,22 @@ test("键盘租约：开菜单借、关菜单还；对话框全程握着租约",
         button: 2,
         clientX: 900,
         clientY: 300,
-      })
+      }),
     );
   });
   await expect(page.locator(MENU)).toBeVisible();
   // 等那个定时器**真的跑过**再断言，否则这条会在定时器之前通过，同样等于没测
   await page.waitForTimeout(80);
-  const seq = (await keyboard()).slice(before).map((a) => (a as { active: boolean }).active);
+  const seq = (await keyboard())
+    .slice(before)
+    .map((a) => (a as { active: boolean }).active);
   // 闸住失焦释放后，只剩菜单那一次借。没闸的话会是 [false, true]。
   expect(seq, "失焦的释放把菜单的租约还掉了").toEqual([true]);
 });
 
-test("推来新的一帧会关掉菜单（不让它拿一个已经失效的 path 去发命令）", async ({ page }) => {
+test("推来新的一帧会关掉菜单（不让它拿一个已经失效的 path 去发命令）", async ({
+  page,
+}) => {
   await openBoard(page);
   await rightClick(page, app("d-yuque-0"), 900, 300);
 

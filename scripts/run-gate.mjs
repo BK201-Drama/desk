@@ -66,9 +66,7 @@ function porcelain() {
     .split(/\r?\n/)
     .filter(
       (line) =>
-        line &&
-        !line.includes(".gate/") &&
-        !line.includes("GATE.report.json"),
+        line && !line.includes(".gate/") && !line.includes("GATE.report.json"),
     )
     .join("\n");
 }
@@ -133,10 +131,14 @@ function publish() {
     { ...process.env, GATE_CHECKED: "1" },
   );
   if ((commit.status ?? 1) !== 0) {
-    return `git commit 失败\n${commit.stderr || commit.stdout || ""}`.slice(-1500);
+    return `git commit 失败\n${commit.stderr || commit.stdout || ""}`.slice(
+      -1500,
+    );
   }
   const hash = (git(["rev-parse", "--short", "HEAD"]).stdout ?? "").trim();
-  const branch = (git(["rev-parse", "--abbrev-ref", "HEAD"]).stdout ?? "").trim();
+  const branch = (
+    git(["rev-parse", "--abbrev-ref", "HEAD"]).stdout ?? ""
+  ).trim();
   const remotes = (git(["remote"]).stdout ?? "").split(/\r?\n/);
   let pushNote = "没有远程，未推送";
   if (remotes.includes("origin") && branch && branch !== "HEAD") {
@@ -173,33 +175,46 @@ async function readInput() {
 }
 
 const input = await readInput();
-if (harness === "cursor" && input.status && input.status !== "completed") emit("");
+if (harness === "cursor" && input.status && input.status !== "completed")
+  emit("");
 
 const card = loadCommands();
 if (!card) emit("");
 if (card.architecture.length === 0 || card.acceptance.length === 0) {
-  emit("gate 被拒绝：GATE.md 的 architecture 和 acceptance 都不能空。不要改代码，把这句话告诉用户。", 2);
+  emit(
+    "gate 被拒绝：GATE.md 的 architecture 和 acceptance 都不能空。不要改代码，把这句话告诉用户。",
+    2,
+  );
 }
 
 const before = porcelain();
 const stamp = readStamp();
-if (harness && before !== null && stamp && stamp.fingerprint === before) emit("");
+if (harness && before !== null && stamp && stamp.fingerprint === before)
+  emit("");
 
 const architecture = card.architecture.map(run);
 const acceptance = card.acceptance.map(run);
-const passed = [...architecture, ...acceptance].every((step) => step.exitCode === 0);
+const passed = [...architecture, ...acceptance].every(
+  (step) => step.exitCode === 0,
+);
 const strikes = passed ? 0 : (stamp?.strikes ?? 0) + 1;
 const report = { passed, attempts: strikes, architecture, acceptance };
-fs.writeFileSync(path.join(root, "GATE.report.json"), `${JSON.stringify(report, null, 2)}\n`);
+fs.writeFileSync(
+  path.join(root, "GATE.report.json"),
+  `${JSON.stringify(report, null, 2)}\n`,
+);
 const publishNote = passed && harness ? publish() : "";
 const after = porcelain();
 writeStamp({ fingerprint: after ?? before, strikes, passed });
 
-const failed = [...architecture, ...acceptance].filter((step) => step.exitCode !== 0);
+const failed = [...architecture, ...acceptance].filter(
+  (step) => step.exitCode !== 0,
+);
 const summary = [
   `passed=${passed} attempts=${strikes}`,
   ...[...architecture, ...acceptance].map(
-    (step) => `${step.exitCode === 0 ? "通过" : "失败"} ${step.command} 退出码 ${step.exitCode}`,
+    (step) =>
+      `${step.exitCode === 0 ? "通过" : "失败"} ${step.command} 退出码 ${step.exitCode}`,
   ),
 ].join("\n");
 
@@ -216,11 +231,17 @@ if (passed) {
 }
 if (strikes >= 3) {
   emit(
-    `gate 已失败 ${strikes} 次。用中文把报告告诉用户，不要再改代码。\n${summary}\n${failed.map((step) => step.output).join("\n").slice(-4000)}`,
+    `gate 已失败 ${strikes} 次。用中文把报告告诉用户，不要再改代码。\n${summary}\n${failed
+      .map((step) => step.output)
+      .join("\n")
+      .slice(-4000)}`,
     1,
   );
 }
 emit(
-  `gate 失败。按下面原文改，不要放宽 GATE.md 里的命令，也不要改规则来放水。改完就停。\n${summary}\n${failed.map((step) => step.output).join("\n").slice(-4000)}`,
+  `gate 失败。按下面原文改，不要放宽 GATE.md 里的命令，也不要改规则来放水。改完就停。\n${summary}\n${failed
+    .map((step) => step.output)
+    .join("\n")
+    .slice(-4000)}`,
   1,
 );
