@@ -28,7 +28,13 @@ export function MulticaPanel({ ctx }: PluginComponentProps) {
 
   useEffect(() => {
     if (!hintRef.current || !snap) return;
-    setSyncStatus(hintRef.current, Date.now(), !errorText, snap.cached, snap.error);
+    setSyncStatus(
+      hintRef.current,
+      Date.now(),
+      !errorText,
+      snap.cached,
+      snap.error,
+    );
   }, [snap, errorText]);
 
   return (
@@ -102,7 +108,11 @@ export function MulticaPanel({ ctx }: PluginComponentProps) {
       </div>
       <div className="mc-foot">
         <span className={`live${snap && !snap.runtime_online ? " off" : ""}`}>
-          {snap ? (snap.runtime_online ? "runtime online" : "runtime offline") : "runtime …"}
+          {snap
+            ? snap.runtime_online
+              ? "runtime online"
+              : "runtime offline"
+            : "runtime …"}
         </span>
         <span ref={hintRef} title={snap?.error ?? undefined}>
           本地实例

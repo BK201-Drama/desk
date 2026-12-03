@@ -1,8 +1,4 @@
-import {
-  activeScheme,
-  chipLabel,
-  MAX_SCHEMES,
-} from "../../host/schemeLogic";
+import { activeScheme, chipLabel, MAX_SCHEMES } from "../../host/schemeLogic";
 import {
   buildSchemeComposerView,
   isBuiltinActive,
@@ -53,8 +49,17 @@ export function SchemeComposer({ hidden }: Props) {
     return <div className="cmdk-composer hidden" data-testid="cmdk-composer" />;
   }
 
-  const { schemes, count, activeId, draft, onScheme, currentBlocks, savedBlocks, activePreset, canCreate } =
-    view;
+  const {
+    schemes,
+    count,
+    activeId,
+    draft,
+    onScheme,
+    currentBlocks,
+    savedBlocks,
+    activePreset,
+    canCreate,
+  } = view;
   const current = config ? activeScheme(config) : null;
 
   const status = !onScheme ? (
@@ -70,7 +75,10 @@ export function SchemeComposer({ hidden }: Props) {
       <div className="cmdk-scheme-card">
         <div className="cmdk-scheme-head">
           <span className="cmdk-composer-label">
-            方案 <span className="cmdk-scheme-count">{count}/{MAX_SCHEMES}</span>
+            方案{" "}
+            <span className="cmdk-scheme-count">
+              {count}/{MAX_SCHEMES}
+            </span>
           </span>
           <div className="cmdk-scheme-tabs">
             {schemes.length === 0 ? (

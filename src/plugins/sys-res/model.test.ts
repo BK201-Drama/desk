@@ -82,7 +82,7 @@ describe("sparklineSmooth", () => {
     const { line, area } = sparklineSmooth([0, 50, 100, 40], 100, 24, 2);
     expect(line.startsWith("M")).toBe(true);
     expect(line.includes("Q") || line.includes("T") || line.includes("L")).toBe(
-      true
+      true,
     );
     expect(area.endsWith("Z")).toBe(true);
   });

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { acceptRefresh, afterRefreshAttempt, formatUsedPct, normalizeUsage, toneFor, type RefreshSlot } from "./model";
+import {
+  acceptRefresh,
+  afterRefreshAttempt,
+  formatUsedPct,
+  normalizeUsage,
+  toneFor,
+  type RefreshSlot,
+} from "./model";
 
 describe("normalizeUsage", () => {
   it("maps snake_case buckets", () => {

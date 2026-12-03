@@ -49,7 +49,9 @@ export function OpsHudPanel({ ctx }: PluginComponentProps) {
 
   return (
     <div className="ops-hud" title="Ops · Ctrl+K 可关闭" data-testid="ops-hud">
-      <span className={`seg${editing ? " on" : ""}`}>{editing ? "EDIT" : "live"}</span>
+      <span className={`seg${editing ? " on" : ""}`}>
+        {editing ? "EDIT" : "live"}
+      </span>
       <span className="seg">{pluginCount}p</span>
       <span className="seg">gh {ageLabel(ghAt)}</span>
       <span className="seg">mc {ageLabel(mcAt)}</span>

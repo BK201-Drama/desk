@@ -39,7 +39,7 @@ function publishMountStore(): void {
       ctx: m.ctx,
       order: m.order,
       error: m.error,
-    }))
+    })),
   );
 }
 
@@ -51,14 +51,16 @@ function slotEl(slot: string): HTMLElement | null {
 export function effectiveSortKey(
   id: string,
   manifestOrder: number | undefined,
-  configOrder: string[]
+  configOrder: string[],
 ): number {
   const i = configOrder.indexOf(id);
   if (i >= 0) return i;
   return 1000 + (manifestOrder ?? 100);
 }
 
-export function applyDomOrders(entries: Array<{ id: string; order: number }>): void {
+export function applyDomOrders(
+  entries: Array<{ id: string; order: number }>,
+): void {
   for (const { id, order } of entries) {
     const m = mounted.get(id);
     if (m) m.order = order;
@@ -94,7 +96,7 @@ async function mountOne(
   mod: PluginModule,
   source: "bundled" | "user",
   cssHref: string | null | undefined,
-  cssOrder: number
+  cssOrder: number,
 ): Promise<void> {
   if (mounted.has(manifest.id)) {
     await unmountOne(manifest.id);
@@ -134,12 +136,18 @@ async function mountOne(
     unsubs,
   });
   publishMountStore();
-  emit("plugin:mounted", { id: manifest.id, slot: manifest.slot, source }, "host");
+  emit(
+    "plugin:mounted",
+    { id: manifest.id, slot: manifest.slot, source },
+    "host",
+  );
 
   // 编辑态拖拽 class 由 Board 根据 useEditing 渲染；此处同步一次 DOM 兜底
   if (manifest.slot === "left" && isEditing()) {
     requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(`[data-plugin="${manifest.id}"]`);
+      const el = document.querySelector<HTMLElement>(
+        `[data-plugin="${manifest.id}"]`,
+      );
       if (el) {
         el.draggable = true;
         el.classList.add("plugin-reorderable");
@@ -172,7 +180,9 @@ export function listMounted(): MountedPlugin[] {
 export function listSlotOrder(slot: string): string[] {
   const fromStore = [...mounted.values()]
     .filter((m) => m.manifest.slot === slot)
-    .sort((a, b) => a.order - b.order || a.manifest.id.localeCompare(b.manifest.id))
+    .sort(
+      (a, b) => a.order - b.order || a.manifest.id.localeCompare(b.manifest.id),
+    )
     .map((m) => m.manifest.id);
   if (fromStore.length) return fromStore;
 
@@ -200,9 +210,7 @@ async function readConfig(): Promise<PluginsConfig> {
   }
 }
 
-async function collectDesired(
-  bundled: BundledPlugin[]
-): Promise<{
+async function collectDesired(bundled: BundledPlugin[]): Promise<{
   desired: Map<string, DesiredPlugin>;
   disabled: Set<string>;
   preset: string;
@@ -242,7 +250,7 @@ async function collectDesired(
   }
 
   const sorted = [...bundled].sort(
-    (a, b) => (a.manifest.order ?? 100) - (b.manifest.order ?? 100)
+    (a, b) => (a.manifest.order ?? 100) - (b.manifest.order ?? 100),
   );
   for (const b of sorted) {
     if (desired.has(b.manifest.id)) continue;
@@ -267,7 +275,7 @@ async function collectDesired(
 
 function sortDesired(
   desired: Map<string, DesiredPlugin>,
-  configOrder: string[]
+  configOrder: string[],
 ): DesiredPlugin[] {
   return [...desired.values()].sort((a, b) => {
     const oa = effectiveSortKey(a.manifest.id, a.manifest.order, configOrder);
@@ -278,7 +286,9 @@ function sortDesired(
 }
 
 /** 只挂载/卸载与配置不一致的插件，其它面板保持不动。 */
-export async function reconcilePlugins(bundled: BundledPlugin[]): Promise<void> {
+export async function reconcilePlugins(
+  bundled: BundledPlugin[],
+): Promise<void> {
   const { desired, disabled, preset, order } = await collectDesired(bundled);
 
   for (const id of [...mounted.keys()]) {
@@ -294,7 +304,7 @@ export async function reconcilePlugins(bundled: BundledPlugin[]): Promise<void> 
     const cssOrder = effectiveSortKey(
       spec.manifest.id,
       spec.manifest.order,
-      order
+      order,
     );
     mounted.get(spec.manifest.id)!.order = cssOrder;
   }
@@ -310,11 +320,11 @@ export async function reconcilePlugins(bundled: BundledPlugin[]): Promise<void> 
         emit(
           "plugin:error",
           { id: spec.manifest.id, phase: "import", error: String(e) },
-          "host"
+          "host",
         );
         return { spec, mod: null, error: String(e) };
       }
-    })
+    }),
   );
 
   for (const { spec, mod } of loaded) {
@@ -322,7 +332,7 @@ export async function reconcilePlugins(bundled: BundledPlugin[]): Promise<void> 
     const cssOrder = effectiveSortKey(
       spec.manifest.id,
       spec.manifest.order,
-      order
+      order,
     );
     try {
       await mountOne(spec.manifest, mod, spec.source, spec.cssHref, cssOrder);
@@ -331,7 +341,7 @@ export async function reconcilePlugins(bundled: BundledPlugin[]): Promise<void> 
       emit(
         "plugin:error",
         { id: spec.manifest.id, phase: "mount", error: String(e) },
-        "host"
+        "host",
       );
     }
   }
@@ -350,7 +360,7 @@ export async function reconcilePlugins(bundled: BundledPlugin[]): Promise<void> 
       preset,
       order,
     },
-    "host"
+    "host",
   );
 }
 
@@ -358,7 +368,10 @@ export async function loadAll(bundled: BundledPlugin[]): Promise<void> {
   await reconcilePlugins(bundled);
 }
 
-export async function setPluginDisabled(id: string, disabled: boolean): Promise<void> {
+export async function setPluginDisabled(
+  id: string,
+  disabled: boolean,
+): Promise<void> {
   await invoke("plugin_set_disabled", { id, disabled });
 }
 
@@ -366,7 +379,7 @@ export async function setPluginDisabled(id: string, disabled: boolean): Promise<
 export async function setPluginEnabled(
   id: string,
   enabled: boolean,
-  bundled: BundledPlugin[]
+  bundled: BundledPlugin[],
 ): Promise<void> {
   await setPluginDisabled(id, !enabled);
   await reconcilePlugins(bundled);
@@ -380,7 +393,10 @@ export async function setPluginOrder(order: string[]): Promise<PluginsConfig> {
 }
 
 /** 同槽内上下移一格，写入 custom order */
-export async function movePluginInSlot(id: string, dir: -1 | 1): Promise<PluginsConfig | null> {
+export async function movePluginInSlot(
+  id: string,
+  dir: -1 | 1,
+): Promise<PluginsConfig | null> {
   const m = mounted.get(id);
   if (!m || m.manifest.slot === "overlay") return null;
   const siblings = listSlotOrder(m.manifest.slot);

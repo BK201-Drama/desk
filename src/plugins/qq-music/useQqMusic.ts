@@ -64,7 +64,8 @@ export function useQqMusic(ctx: HostContext) {
             : "qqmusic_prev";
       const cur = npRef.current;
       const looksDown =
-        !cur || (!cur.active && cur.status !== "playing" && cur.status !== "paused");
+        !cur ||
+        (!cur.active && cur.status !== "playing" && cur.status !== "paused");
       if (looksDown) flashMsg("正在启动 QQ 音乐…");
       try {
         const r = await ctx.invoke<{ cold_started?: boolean }>(cmd);
@@ -76,7 +77,8 @@ export function useQqMusic(ctx: HostContext) {
           return;
         }
         if (kind === "toggle" && npRef.current) {
-          const status = npRef.current.status === "playing" ? "paused" : "playing";
+          const status =
+            npRef.current.status === "playing" ? "paused" : "playing";
           lastStable.current = status;
           setNp({ ...npRef.current, status });
         }
@@ -88,7 +90,7 @@ export function useQqMusic(ctx: HostContext) {
         acting.current = false;
       }
     },
-    [ctx, flashMsg, refresh]
+    [ctx, flashMsg, refresh],
   );
 
   const launchForeground = useCallback(async () => {
@@ -111,7 +113,7 @@ export function useQqMusic(ctx: HostContext) {
         return "";
       }
     },
-    [ctx]
+    [ctx],
   );
 
   useEffect(() => {

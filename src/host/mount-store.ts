@@ -39,5 +39,9 @@ export function subscribeMountEntries(cb: () => void): () => void {
 }
 
 export function useMountEntries(): MountEntry[] {
-  return useSyncExternalStore(subscribeMountEntries, getMountEntries, getMountEntries);
+  return useSyncExternalStore(
+    subscribeMountEntries,
+    getMountEntries,
+    getMountEntries,
+  );
 }

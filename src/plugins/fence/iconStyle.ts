@@ -4,7 +4,7 @@ import type { HostContext } from "../../host/types";
 export function fenceIconStyle(
   ctx: HostContext,
   icon: string | null,
-  label: string
+  label: string,
 ): CSSProperties {
   if (icon) {
     try {
@@ -24,7 +24,7 @@ export function fenceIconStyle(
 
 export function highlightLabelParts(
   label: string,
-  q: string
+  q: string,
 ): { before: string; mid: string; after: string } | null {
   if (!q) return null;
   const lower = label.toLowerCase();

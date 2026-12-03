@@ -72,7 +72,7 @@ function Slot({
     .filter((e) => e.manifest.slot === slot)
     .slice()
     .sort(
-      (a, b) => a.order - b.order || a.manifest.id.localeCompare(b.manifest.id)
+      (a, b) => a.order - b.order || a.manifest.id.localeCompare(b.manifest.id),
     );
 
   return (
@@ -91,11 +91,15 @@ export function BoardLayout() {
     <div className="board" id="board" data-testid="desk-board">
       {editing ? (
         <div className="edit-banner" role="status">
-          编辑中 · 可拖左栏插件 · 围栏点击不启动 ·{" "}
-          <kbd>Win+Shift+D</kbd> 退出
+          编辑中 · 可拖左栏插件 · 围栏点击不启动 · <kbd>Win+Shift+D</kbd> 退出
         </div>
       ) : null}
-      <Slot id="slot-left" testId="slot-left" className="pane-info" slot="left" />
+      <Slot
+        id="slot-left"
+        testId="slot-left"
+        className="pane-info"
+        slot="left"
+      />
       <Slot
         id="slot-right"
         testId="slot-right"

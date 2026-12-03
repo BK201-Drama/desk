@@ -10,7 +10,7 @@ export async function listPresets(): Promise<PresetInfo[]> {
 
 export async function applyPreset(
   id: string,
-  bundled: BundledPlugin[]
+  bundled: BundledPlugin[],
 ): Promise<PluginsConfig> {
   const cfg = await invoke<PluginsConfig>("plugin_apply_preset", { id });
   emit("preset:applied", { id, disabled: cfg.disabled }, "host");
@@ -20,17 +20,21 @@ export async function applyPreset(
 
 export async function applyScheme(
   id: string,
-  bundled: BundledPlugin[]
+  bundled: BundledPlugin[],
 ): Promise<PluginsConfig> {
   const cfg = await invoke<PluginsConfig>("plugin_apply_scheme", { id });
-  emit("preset:applied", { id: `scheme:${id}`, disabled: cfg.disabled }, "host");
+  emit(
+    "preset:applied",
+    { id: `scheme:${id}`, disabled: cfg.disabled },
+    "host",
+  );
   await reconcilePlugins(bundled);
   return cfg;
 }
 
 export async function createScheme(
   bundled: BundledPlugin[],
-  name?: string
+  name?: string,
 ): Promise<PluginsConfig> {
   const cfg = await invoke<PluginsConfig>("plugin_create_scheme", {
     name: name?.trim() || null,
@@ -43,20 +47,24 @@ export async function createScheme(
 export async function updateScheme(
   bundled: BundledPlugin[],
   id: string,
-  name?: string
+  name?: string,
 ): Promise<PluginsConfig> {
   const cfg = await invoke<PluginsConfig>("plugin_update_scheme", {
     id,
     name: name?.trim() || null,
   });
-  emit("scheme:updated", { id, name: cfg.schemes?.find((s) => s.id === id)?.name }, "host");
+  emit(
+    "scheme:updated",
+    { id, name: cfg.schemes?.find((s) => s.id === id)?.name },
+    "host",
+  );
   await reconcilePlugins(bundled);
   return cfg;
 }
 
 export async function deleteScheme(
   bundled: BundledPlugin[],
-  id: string
+  id: string,
 ): Promise<PluginsConfig> {
   const cfg = await invoke<PluginsConfig>("plugin_delete_scheme", { id });
   emit("scheme:deleted", { id }, "host");
@@ -65,7 +73,7 @@ export async function deleteScheme(
 }
 
 export async function discardSchemeDraft(
-  bundled: BundledPlugin[]
+  bundled: BundledPlugin[],
 ): Promise<PluginsConfig> {
   const cfg = await invoke<PluginsConfig>("plugin_discard_custom_draft");
   emit("preset:discarded-draft", { disabled: cfg.disabled }, "host");

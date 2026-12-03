@@ -147,7 +147,8 @@ describe("Tauri 命令实参名", () => {
   const { sites, unscannable, files } = collect();
 
   it("两个调用面都扫到了（某一面为空 = 那面在被无声地放过）", () => {
-    const byCallee = (n: string): number => sites.filter((s) => s.callee === n).length;
+    const byCallee = (n: string): number =>
+      sites.filter((s) => s.callee === n).length;
     const empty = [
       ["tauriInvoke", byCallee("tauriInvoke")],
       ["invoke", byCallee("invoke")],
@@ -155,7 +156,7 @@ describe("Tauri 命令实参名", () => {
     expect(
       empty.map(([n]) => n),
       `这些调用面一个实参对象都没扫到：${empty.map(([n]) => n).join(", ")} ——\n` +
-        "要么它们真没了，要么 glob / 正则失配。空转的守卫比没有守卫更坏：它看起来在守。"
+        "要么它们真没了，要么 glob / 正则失配。空转的守卫比没有守卫更坏：它看起来在守。",
     ).toEqual([]);
   });
 
@@ -163,20 +164,21 @@ describe("Tauri 命令实参名", () => {
     expect(
       unscannable,
       `这些调用点了真命令、却把实参写成了变量或非字面量：${unscannable.join(", ")}\n` +
-        "扫不动就等于没守。要么就地展开成 `{ … }` 字面量，要么扩展本文件的扫描器。"
+        "扫不动就等于没守。要么就地展开成 `{ … }` 字面量，要么扩展本文件的扫描器。",
     ).toEqual([]);
   });
 
   it("实参名里没有 snake_case（Tauri 只认 camelCase，且无回退）", () => {
     const bad: string[] = [];
     for (const s of sites) {
-      for (const k of s.argKeys) if (k.includes("_")) bad.push(`${s.cmd} → ${k}`);
+      for (const k of s.argKeys)
+        if (k.includes("_")) bad.push(`${s.cmd} → ${k}`);
     }
     expect(
       bad,
       `这些实参名是 snake_case：${bad.join(", ")}\n` +
         "Tauri 把 Rust 侧参数名转成 camelCase 再查，snake_case 的键永远查不到 ——\n" +
-        "报错是 missing required key，而且只在真正调用时才炸。"
+        "报错是 missing required key，而且只在真正调用时才炸。",
     ).toEqual([]);
   });
 
@@ -184,17 +186,21 @@ describe("Tauri 命令实参名", () => {
     const cmd = "fence_launch";
     const planted = `ctx.invoke("${cmd}", { fence_id: "x" })`;
     expect(scan(planted).sites.flatMap((s) => s.argKeys)).toContain("fence_id");
-    expect(scan(`ctx.invoke("${cmd}", { fenceId: "x" })`).sites[0].argKeys).toEqual(["fenceId"]);
+    expect(
+      scan(`ctx.invoke("${cmd}", { fenceId: "x" })`).sites[0].argKeys,
+    ).toEqual(["fenceId"]);
     // 变量实参要落进 unscannable，而不是被判成「没有实参」
     expect(scan(`invoke("${cmd}", args)`).unscannable).toEqual([cmd]);
     // 同名但不在 COMMANDS 里的函数必须出局
-    expect(scan(`other.invoke("not_a_real_command", { x_y: 1 })`).sites).toEqual([]);
+    expect(
+      scan(`other.invoke("not_a_real_command", { x_y: 1 })`).sites,
+    ).toEqual([]);
   });
 
   it("覆盖面不为零（守卫不能退化成守着两行）", () => {
     expect(
       files.length,
-      `只扫到 ${files.length} 个文件带实参对象：${files.join(", ")} —— 像是在守一两行而不是一层。`
+      `只扫到 ${files.length} 个文件带实参对象：${files.join(", ")} —— 像是在守一两行而不是一层。`,
     ).toBeGreaterThanOrEqual(5);
   });
 });

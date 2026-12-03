@@ -30,7 +30,8 @@ export function summarizeTape(type: string, detail: unknown): string {
     return `${d.cmd ?? "?"} ${d.ms ?? "?"}ms`;
   }
   if (type === "fence:launch") return String(d.path ?? d.id ?? "");
-  if (type === "plugin:mounted" || type === "plugin:unmounted") return String(d.id ?? "");
+  if (type === "plugin:mounted" || type === "plugin:unmounted")
+    return String(d.id ?? "");
   if (type === "open:url") return String(d.url ?? "").slice(0, 40);
   if (type === "github:sync" || type === "multica:sync") {
     return d.ok ? `ok${d.cached ? " cache" : ""}` : "fail";
@@ -42,7 +43,11 @@ export function summarizeTape(type: string, detail: unknown): string {
   }
 }
 
-export function appendTapeLine(lines: TapeLine[], next: TapeLine, max = TAPE_MAX): TapeLine[] {
+export function appendTapeLine(
+  lines: TapeLine[],
+  next: TapeLine,
+  max = TAPE_MAX,
+): TapeLine[] {
   const out = [...lines, next];
   return out.length > max ? out.slice(-max) : out;
 }

@@ -6,10 +6,7 @@ import { listCommands } from "../../host/api";
 import { toggleEditing } from "../../host/edit";
 import { useDeskShellOptional } from "../../app/providers/DeskShellProvider";
 import { getTheme, toggleTheme } from "../../lib/theme";
-import {
-  isTintEnabled,
-  toggleWallpaperTint,
-} from "../../lib/wallpaperTint";
+import { isTintEnabled, toggleWallpaperTint } from "../../lib/wallpaperTint";
 import { useLayoutConfig } from "./useLayoutConfig";
 import { clampSelected, collectCommands, collectNav } from "./navLogic";
 import type { HostCommand } from "../../host/types";
@@ -24,7 +21,8 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
   const [open, setOpenState] = useState(false);
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState(0);
-  const [optimisticDisabled, setOptimisticDisabled] = useState<Set<string> | null>(null);
+  const [optimisticDisabled, setOptimisticDisabled] =
+    useState<Set<string> | null>(null);
   const [nightOn, setNightOn] = useState(() => getTheme() === "night");
   const [tintOn, setTintOn] = useState(() => isTintEnabled());
   const togglingRef = useRef(false);
@@ -37,7 +35,7 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
 
   const disabledIds = useMemo(
     () => optimisticDisabled ?? new Set(config?.disabled ?? []),
-    [optimisticDisabled, config?.disabled]
+    [optimisticDisabled, config?.disabled],
   );
 
   useEffect(() => {
@@ -53,7 +51,7 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
         /* ignore outside Tauri */
       }
     },
-    [ctx]
+    [ctx],
   );
 
   const setOpen = useCallback(
@@ -74,7 +72,7 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
         return value;
       });
     },
-    [refresh, setKeyboard]
+    [refresh, setKeyboard],
   );
 
   const staticExtras = useMemo((): HostCommand[] => {
@@ -144,12 +142,12 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
         on: tintOn,
       },
     ],
-    [nightOn, tintOn]
+    [nightOn, tintOn],
   );
 
   const navItems = useMemo(
     () => collectNav(filter, disabledIds, commands, appearanceToggles),
-    [filter, disabledIds, commands, appearanceToggles]
+    [filter, disabledIds, commands, appearanceToggles],
   );
 
   const safeSelected = clampSelected(selected, navItems.length);
@@ -171,7 +169,7 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
         movingRef.current = false;
       }
     },
-    [bridge, refresh]
+    [bridge, refresh],
   );
 
   const togglePlugin = useCallback(
@@ -199,7 +197,7 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
         togglingRef.current = false;
       }
     },
-    [bridge, config?.disabled, refresh]
+    [bridge, config?.disabled, refresh],
   );
 
   const activateAt = useCallback(
@@ -228,7 +226,7 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
         alert(String(e));
       }
     },
-    [navItems, setOpen, togglePlugin]
+    [navItems, setOpen, togglePlugin],
   );
 
   useEffect(() => {

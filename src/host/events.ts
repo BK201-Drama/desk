@@ -5,7 +5,11 @@ type Listener = (ev: DeskEvent) => void;
 const listeners = new Map<string, Set<Listener>>();
 const starListeners = new Set<Listener>();
 
-export function emit(type: string, detail?: unknown, source?: string): DeskEvent {
+export function emit(
+  type: string,
+  detail?: unknown,
+  source?: string,
+): DeskEvent {
   const ev: DeskEvent = { type, at: Date.now(), source, detail };
   const set = listeners.get(type);
   if (set) {

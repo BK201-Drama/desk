@@ -19,7 +19,8 @@ function HelloPanel({ ctx }: PluginComponentProps) {
         fontFamily: "Cascadia Code, Consolas, monospace",
       }}
     >
-      <span style={{ color: "#2d6a4f" }}>▸</span> bundled plugin <b>hello</b> online
+      <span style={{ color: "#2d6a4f" }}>▸</span> bundled plugin <b>hello</b>{" "}
+      online
     </div>
   );
 }

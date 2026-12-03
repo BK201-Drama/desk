@@ -29,7 +29,7 @@ function ContribGrid({
             e.stopPropagation();
             onDay(date);
           }}
-        />
+        />,
       );
       i += 1;
     }
@@ -66,7 +66,13 @@ export function GithubPanel({ ctx }: PluginComponentProps) {
 
   useEffect(() => {
     if (!syncRef.current || !snap) return;
-    setSyncStatus(syncRef.current, Date.now(), !errorText, snap.cached, snap.error);
+    setSyncStatus(
+      syncRef.current,
+      Date.now(),
+      !errorText,
+      snap.cached,
+      snap.error,
+    );
   }, [snap, errorText]);
 
   const openProfile = () => {
@@ -78,7 +84,9 @@ export function GithubPanel({ ctx }: PluginComponentProps) {
   const bio = errorText
     ? `GitHub 未接通：${errorText}`
     : snap?.bio || (snap ? "—" : "加载 GitHub…");
-  const avatarLetter = (snap?.name || snap?.login || "?").slice(0, 1).toUpperCase();
+  const avatarLetter = (snap?.name || snap?.login || "?")
+    .slice(0, 1)
+    .toUpperCase();
 
   return (
     <div data-testid="github-panel">
@@ -90,7 +98,9 @@ export function GithubPanel({ ctx }: PluginComponentProps) {
         <div
           className={`avatar${snap?.avatar_url ? " has-img" : ""}`}
           style={
-            snap?.avatar_url ? { backgroundImage: `url('${snap.avatar_url}')` } : undefined
+            snap?.avatar_url
+              ? { backgroundImage: `url('${snap.avatar_url}')` }
+              : undefined
           }
         >
           {snap?.avatar_url ? "" : avatarLetter}
@@ -99,7 +109,12 @@ export function GithubPanel({ ctx }: PluginComponentProps) {
           <div className="name">
             <span>{name}</span> <span className="handle">{handle}</span>
           </div>
-          <div className="bio" title={snap?.cached && snap.error ? `缓存数据：${snap.error}` : undefined}>
+          <div
+            className="bio"
+            title={
+              snap?.cached && snap.error ? `缓存数据：${snap.error}` : undefined
+            }
+          >
             {bio}
           </div>
         </div>
@@ -133,7 +148,7 @@ export function GithubPanel({ ctx }: PluginComponentProps) {
               onDay={(date) => {
                 if (!snap.login) return;
                 void ctx.openUrl(
-                  `https://github.com/${snap.login}?from=${date}&to=${date}`
+                  `https://github.com/${snap.login}?from=${date}&to=${date}`,
                 );
               }}
             />
@@ -162,7 +177,10 @@ export function GithubPanel({ ctx }: PluginComponentProps) {
       <div className="langs">
         <div className="lang-bar">
           {(snap?.langs ?? []).map((l) => (
-            <i key={l.name} style={{ width: `${l.pct}%`, background: l.color }} />
+            <i
+              key={l.name}
+              style={{ width: `${l.pct}%`, background: l.color }}
+            />
           ))}
         </div>
         <div className="lang-legend">

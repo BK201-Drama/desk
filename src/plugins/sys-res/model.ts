@@ -39,7 +39,7 @@ export function normalizeApp(raw: unknown): SysResApp | null {
     cpuPct: asNumber(o.cpu_pct ?? o.cpuPct),
     processCount: Math.max(
       1,
-      Math.floor(asNumber(o.process_count ?? o.processCount, 1))
+      Math.floor(asNumber(o.process_count ?? o.processCount, 1)),
     ),
   };
 }
@@ -77,11 +77,11 @@ export function normalizeSnapshot(raw: unknown): SysResSnapshot {
 export function topApps(
   apps: SysResApp[],
   sort: SysResSort,
-  limit = 5
+  limit = 5,
 ): SysResApp[] {
   const copy = [...apps];
   copy.sort((a, b) =>
-    sort === "mem" ? b.memBytes - a.memBytes : b.cpuPct - a.cpuPct
+    sort === "mem" ? b.memBytes - a.memBytes : b.cpuPct - a.cpuPct,
   );
   return copy.slice(0, limit);
 }
@@ -128,7 +128,7 @@ export function softSeriesMax(series: number[]): number {
   // 避开最后一个尖峰点再取分位
   const rank = Math.max(
     0,
-    Math.min(sorted.length - 2, Math.floor((sorted.length - 1) * 0.85))
+    Math.min(sorted.length - 2, Math.floor((sorted.length - 1) * 0.85)),
   );
   const high = sorted[rank] ?? peak;
   return Math.max(high * 1.35, peak * 0.45, 1);
@@ -154,7 +154,7 @@ function sparkPoints(
   width: number,
   height: number,
   padY: number,
-  sharedMax?: number
+  sharedMax?: number,
 ): Pt[] {
   if (series.length === 0) return [];
   const max = Math.max(1, sharedMax ?? softSeriesMax(series));
@@ -173,7 +173,8 @@ function sparkPoints(
 /** 中点二次平滑：比折线柔和，适合迷你 spark */
 function smoothLine(pts: Pt[]): string {
   if (pts.length === 0) return "";
-  if (pts.length === 1) return `M${pts[0]!.x.toFixed(1)},${pts[0]!.y.toFixed(1)}`;
+  if (pts.length === 1)
+    return `M${pts[0]!.x.toFixed(1)},${pts[0]!.y.toFixed(1)}`;
   if (pts.length === 2) {
     return `M${pts[0]!.x.toFixed(1)},${pts[0]!.y.toFixed(1)} L${pts[1]!.x.toFixed(1)},${pts[1]!.y.toFixed(1)}`;
   }
@@ -196,7 +197,7 @@ export function sparklinePath(
   width: number,
   height: number,
   padY = 2,
-  sharedMax?: number
+  sharedMax?: number,
 ): string {
   const pts = sparkPoints(series, width, height, padY, sharedMax);
   if (pts.length === 0) return "";
@@ -210,7 +211,7 @@ export function sparklineSmooth(
   width: number,
   height: number,
   padY = 2,
-  sharedMax?: number
+  sharedMax?: number,
 ): { line: string; area: string } {
   const pts = sparkPoints(series, width, height, padY, sharedMax);
   if (pts.length === 0) return { line: "", area: "" };
@@ -244,7 +245,7 @@ function memSharePct(app: SysResApp, totalBytes: number): number {
  */
 function cpuRingShares(
   top: SysResApp[],
-  globalCpu: number
+  globalCpu: number,
 ): { appPcts: number[]; restPct: number } {
   const global = Math.min(100, Math.max(0, globalCpu));
   const restPct = Math.max(0, 100 - global);
@@ -263,7 +264,7 @@ function cpuRingShares(
 export function buildRingSegments(
   snap: SysResSnapshot,
   mode: "mem" | "cpu",
-  limit = 3
+  limit = 3,
 ): RingSegment[] {
   const top = topApps(snap.apps, mode, limit);
   const segments: RingSegment[] = [];

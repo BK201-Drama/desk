@@ -69,7 +69,7 @@ const PERM_COMMANDS: Record<PluginPermission, CommandName[]> = {
     "qqmusic_launch",
     "qqmusic_toggle",
     "qqmusic_next",
-    "qqmusic_prev"
+    "qqmusic_prev",
   ],
   "stock.read": ["stock_quotes", "stock_cached"],
   "leetcode.read": ["leetcode_daily", "leetcode_daily_cached"],
@@ -83,7 +83,10 @@ const PERM_COMMANDS: Record<PluginPermission, CommandName[]> = {
 const commandOwners = new Map<string, HostCommand>();
 const commandsByPlugin = new Map<string, Set<string>>();
 
-export function registerCommand(cmd: HostCommand, pluginId?: string): () => void {
+export function registerCommand(
+  cmd: HostCommand,
+  pluginId?: string,
+): () => void {
   commandOwners.set(cmd.id, cmd);
   if (pluginId) {
     let set = commandsByPlugin.get(pluginId);
@@ -157,13 +160,12 @@ export function createHostContext(manifest: PluginManifest): HostContext {
   return {
     pluginId,
     permissions,
-    async invoke<T = unknown>(cmd: CommandName, args?: Record<string, unknown>) {
+    async invoke<T = unknown>(
+      cmd: CommandName,
+      args?: Record<string, unknown>,
+    ) {
       if (!allowed.has(cmd)) {
-        emit(
-          "invoke:denied",
-          { cmd, pluginId },
-          pluginId
-        );
+        emit("invoke:denied", { cmd, pluginId }, pluginId);
         throw new Error(`permission denied: ${cmd} (plugin ${pluginId})`);
       }
       const started = Date.now();
@@ -171,15 +173,19 @@ export function createHostContext(manifest: PluginManifest): HostContext {
         const result = await tauriInvoke<T>(cmd, args);
         emit(
           "invoke:ok",
-          { cmd, ms: Date.now() - started, args: args ? Object.keys(args) : [] },
-          pluginId
+          {
+            cmd,
+            ms: Date.now() - started,
+            args: args ? Object.keys(args) : [],
+          },
+          pluginId,
         );
         return result;
       } catch (e) {
         emit(
           "invoke:err",
           { cmd, ms: Date.now() - started, error: String(e) },
-          pluginId
+          pluginId,
         );
         throw e;
       }

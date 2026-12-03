@@ -55,8 +55,16 @@ import {
  */
 export type FenceDialogApi = {
   /** 用户输入的文字；取消返回 `null`。**两者不同**：空串是「他清了输入框」。 */
-  prompt(o: { title: string; initial?: string; okLabel?: string }): Promise<string | null>;
-  confirm(o: { title: string; detail?: string; okLabel?: string }): Promise<boolean>;
+  prompt(o: {
+    title: string;
+    initial?: string;
+    okLabel?: string;
+  }): Promise<string | null>;
+  confirm(o: {
+    title: string;
+    detail?: string;
+    okLabel?: string;
+  }): Promise<boolean>;
   /** 没有取消按钮，也没有「取消」这个答案 —— 它只报信。 */
   alert(o: { title: string; detail?: string; okLabel?: string }): Promise<void>;
 };
@@ -90,7 +98,13 @@ export function useFenceDialogs(keyboard: (active: boolean) => Promise<void>): {
   const seq = useRef(0);
 
   const open = useCallback(
-    (o: { kind: Kind; title: string; detail?: string; initial?: string; okLabel?: string }): Promise<unknown> =>
+    (o: {
+      kind: Kind;
+      title: string;
+      detail?: string;
+      initial?: string;
+      okLabel?: string;
+    }): Promise<unknown> =>
       new Promise((resolve) => {
         seq.current += 1;
         setReq({
@@ -102,17 +116,21 @@ export function useFenceDialogs(keyboard: (active: boolean) => Promise<void>): {
           resolve,
         });
       }),
-    []
+    [],
   );
 
   const dialog = useMemo<FenceDialogApi>(
     () => ({
-      prompt: (o) => open({ kind: "prompt", okLabel: "重命名", ...o }) as Promise<string | null>,
+      prompt: (o) =>
+        open({ kind: "prompt", okLabel: "重命名", ...o }) as Promise<
+          string | null
+        >,
       confirm: (o) => open({ kind: "confirm", ...o }) as Promise<boolean>,
       // 「知道了」而不是「确定」：这一档没有问句，只有一句话要说。
-      alert: (o) => open({ kind: "alert", okLabel: "知道了", ...o }) as Promise<void>,
+      alert: (o) =>
+        open({ kind: "alert", okLabel: "知道了", ...o }) as Promise<void>,
     }),
-    [open]
+    [open],
   );
 
   // 与 `FencePanel` 的 `menuOpenRef` 同一种写法：ref 在渲染期同步当前值。
@@ -193,7 +211,7 @@ function FenceDialog({
       release();
       onDone(v);
     },
-    [onDone, release]
+    [onDone, release],
   );
 
   // 租约到手之后才聚焦：框还没出来就 `focus()`，聚焦的是一个不存在的世界。
@@ -204,12 +222,15 @@ function FenceDialog({
     inputRef.current?.select();
   }, [ready]);
 
-  const cancelValue = () => (req.kind === "prompt" ? null : req.kind === "confirm" ? false : undefined);
+  const cancelValue = () =>
+    req.kind === "prompt" ? null : req.kind === "confirm" ? false : undefined;
   const canSubmit = req.kind !== "prompt" || value.trim() !== "";
 
   const submit = () => {
     if (!canSubmit) return;
-    finish(req.kind === "prompt" ? value : req.kind === "confirm" ? true : undefined);
+    finish(
+      req.kind === "prompt" ? value : req.kind === "confirm" ? true : undefined,
+    );
   };
 
   /**
@@ -250,12 +271,20 @@ function FenceDialog({
       onPointerDown={onOverlayDown}
       onKeyDown={onKeyDown}
     >
-      <div className="fence-dialog" role="dialog" aria-modal="true" aria-label={req.title}>
+      <div
+        className="fence-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={req.title}
+      >
         <div className="fence-dialog-title" data-testid="fence-dialog-title">
           {req.title}
         </div>
         {req.detail ? (
-          <div className="fence-dialog-detail" data-testid="fence-dialog-detail">
+          <div
+            className="fence-dialog-detail"
+            data-testid="fence-dialog-detail"
+          >
             {req.detail}
           </div>
         ) : null}

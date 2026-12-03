@@ -15,7 +15,7 @@ export function setSyncStatus(
   at: number,
   ok: boolean,
   cached: boolean,
-  error?: string | null
+  error?: string | null,
 ) {
   if (!el) return;
   const t = formatSyncTime(at);
@@ -31,7 +31,7 @@ export function setSyncStatus(
 }
 
 export function isTextField(
-  el: Element | null
+  el: Element | null,
 ): el is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement {
   return (
     el instanceof HTMLInputElement ||

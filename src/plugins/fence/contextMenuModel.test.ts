@@ -80,8 +80,16 @@ const ids = (items: MenuItem[]) => items.map((i) => i.id);
 describe("targetFor", () => {
   it("sys- 前缀走 sys 分支，其余带 isDir", () => {
     expect(targetFor(sysItem)).toEqual({ kind: "sys", item: sysItem });
-    expect(targetFor(dirItem)).toEqual({ kind: "item", item: dirItem, isDir: true });
-    expect(targetFor(fileItem)).toEqual({ kind: "item", item: fileItem, isDir: false });
+    expect(targetFor(dirItem)).toEqual({
+      kind: "item",
+      item: dirItem,
+      isDir: true,
+    });
+    expect(targetFor(fileItem)).toEqual({
+      kind: "item",
+      item: fileItem,
+      isDir: false,
+    });
   });
 });
 
@@ -123,7 +131,10 @@ describe("空白处", () => {
 describe("文件", () => {
   const build = () => {
     const { io, calls } = spyIo();
-    return { m: contextMenuModel({ kind: "item", item: fileItem, isDir: false }, io), calls };
+    return {
+      m: contextMenuModel({ kind: "item", item: fileItem, isDir: false }, io),
+      calls,
+    };
   };
 
   it("完整分组与顺序", () => {
@@ -179,7 +190,10 @@ describe("文件", () => {
 });
 
 describe("目录", () => {
-  const m = contextMenuModel({ kind: "item", item: dirItem, isDir: true }, spyIo().io);
+  const m = contextMenuModel(
+    { kind: "item", item: dirItem, isDir: true },
+    spyIo().io,
+  );
   const got = flat(m).map((i) => i.id);
 
   it("不给「打开方式」（文件夹没有打开方式，资源管理器也不给）", () => {
@@ -224,10 +238,16 @@ describe("sys 目标", () => {
   });
 
   it("「属性」「打开方式」「压缩」一个都不在", () => {
-    const got = flat(contextMenuModel({ kind: "sys", item: sysItem }, spyIo().io)).map(
-      (i) => i.id
-    );
-    for (const forbidden of ["properties", "open-with", "send-to-zip", "rename", "delete"]) {
+    const got = flat(
+      contextMenuModel({ kind: "sys", item: sysItem }, spyIo().io),
+    ).map((i) => i.id);
+    for (const forbidden of [
+      "properties",
+      "open-with",
+      "send-to-zip",
+      "rename",
+      "delete",
+    ]) {
       expect(got, `sys 上不该出现 ${forbidden}`).not.toContain(forbidden);
     }
   });
@@ -243,7 +263,14 @@ describe("围栏标题", () => {
 
   it("前两组是自己那两项，后面**原样接上**空白菜单 —— 右键标题不该比右键空地少拿到东西", () => {
     const m = contextMenuModel(at(false, 0), spyIo().io);
-    expect(ids(m)).toEqual(["collapse", "rows", SEP_ID, "new", SEP_ID, "paste"]);
+    expect(ids(m)).toEqual([
+      "collapse",
+      "rows",
+      SEP_ID,
+      "new",
+      SEP_ID,
+      "paste",
+    ]);
     expect(ids(m[1].submenu!)).toEqual([
       "rows-auto",
       ...Array.from({ length: ROWS_MAX }, (_, i) => `rows-${i + 1}`),
@@ -270,7 +297,8 @@ describe("围栏标题", () => {
   it("高度：子项 1..ROWS_MAX 各打到 setRows(名字, N)，「自动」打到 **0**", () => {
     const { io, calls } = spyIo();
     const m = contextMenuModel(at(false, 3), io);
-    for (const id of ["rows-auto", "rows-1", "rows-3", `rows-${ROWS_MAX}`]) run(m, id);
+    for (const id of ["rows-auto", "rows-1", "rows-3", `rows-${ROWS_MAX}`])
+      run(m, id);
     expect(calls).toEqual([
       ["setRows", "工作", 0], // 0 = 自动，也是「调坏了回原样」的那个出口
       ["setRows", "工作", 1],
@@ -281,7 +309,9 @@ describe("围栏标题", () => {
 
   it("当前高度写在父项标签里（不勾选）：自动 / N 行", () => {
     const label = (rows: number) =>
-      flat(contextMenuModel(at(false, rows), spyIo().io)).find((i) => i.id === "rows")!.label;
+      flat(contextMenuModel(at(false, rows), spyIo().io)).find(
+        (i) => i.id === "rows",
+      )!.label;
     expect(label(0)).toBe("高度（自动）");
     expect(label(2)).toBe("高度（2 行）");
   });
@@ -306,8 +336,12 @@ describe("整个菜单的形状不变量", () => {
 
   it("非分隔线的 id 不重复（重复会让 data-menu-id 选择器指到两个元素）", () => {
     for (const t of all) {
-      const real = flat(contextMenuModel(t, spyIo().io)).filter((i) => !isSeparator(i));
-      expect(new Set(real.map((i) => i.id)).size, `${t.kind} 有重复 id`).toBe(real.length);
+      const real = flat(contextMenuModel(t, spyIo().io)).filter(
+        (i) => !isSeparator(i),
+      );
+      expect(new Set(real.map((i) => i.id)).size, `${t.kind} 有重复 id`).toBe(
+        real.length,
+      );
     }
   });
 
@@ -332,9 +366,14 @@ describe("整个菜单的形状不变量", () => {
     for (const t of all) {
       const m = contextMenuModel(t, spyIo().io);
       expect(isSeparator(m[0]), `${t.kind} 开头就是分隔线`).toBe(false);
-      expect(isSeparator(m[m.length - 1]), `${t.kind} 结尾是分隔线`).toBe(false);
+      expect(isSeparator(m[m.length - 1]), `${t.kind} 结尾是分隔线`).toBe(
+        false,
+      );
       for (let i = 1; i < m.length; i += 1) {
-        expect(isSeparator(m[i]) && isSeparator(m[i - 1]), `${t.kind} 有连续分隔线`).toBe(false);
+        expect(
+          isSeparator(m[i]) && isSeparator(m[i - 1]),
+          `${t.kind} 有连续分隔线`,
+        ).toBe(false);
       }
     }
   });
@@ -345,7 +384,10 @@ describe("clampToViewport", () => {
   const size = { w: 200, h: 300 };
 
   it("放得下就原地不动", () => {
-    expect(clampToViewport({ x: 400, y: 300 }, size, view)).toEqual({ x: 400, y: 300 });
+    expect(clampToViewport({ x: 400, y: 300 }, size, view)).toEqual({
+      x: 400,
+      y: 300,
+    });
   });
 
   it("右下角溢出 → 往回收", () => {
@@ -356,16 +398,25 @@ describe("clampToViewport", () => {
   });
 
   it("点在视口外（负坐标）→ 拉回 margin", () => {
-    expect(clampToViewport({ x: -50, y: -50 }, size, view)).toEqual({ x: 4, y: 4 });
+    expect(clampToViewport({ x: -50, y: -50 }, size, view)).toEqual({
+      x: 4,
+      y: 4,
+    });
   });
 
   it("菜单比视口还大 → 贴左上角的 margin，绝不返回负坐标", () => {
     const huge = { w: 2000, h: 1200 };
-    expect(clampToViewport({ x: 600, y: 400 }, huge, view)).toEqual({ x: 4, y: 4 });
+    expect(clampToViewport({ x: 600, y: 400 }, huge, view)).toEqual({
+      x: 4,
+      y: 4,
+    });
   });
 
   it("刚好贴边不算溢出", () => {
-    expect(clampToViewport({ x: 1076, y: 496 }, size, view)).toEqual({ x: 1076, y: 496 });
+    expect(clampToViewport({ x: 1076, y: 496 }, size, view)).toEqual({
+      x: 1076,
+      y: 496,
+    });
   });
 });
 
@@ -376,7 +427,9 @@ describe("withPreservedExtension", () => {
   });
 
   it("用户自己打了扩展名 → 原样放行（不叠成 .txt.txt）", () => {
-    expect(withPreservedExtension("Cursor.lnk", "记事本.lnk")).toBe("记事本.lnk");
+    expect(withPreservedExtension("Cursor.lnk", "记事本.lnk")).toBe(
+      "记事本.lnk",
+    );
     expect(withPreservedExtension("a.txt", "b.md")).toBe("b.md");
   });
 
@@ -392,7 +445,9 @@ describe("withPreservedExtension", () => {
   });
 
   it("两边 trim（后端 check_name 也 trim，这里对齐，免得提示词与结果不一致）", () => {
-    expect(withPreservedExtension("Cursor.lnk", "  记事本  ")).toBe("记事本.lnk");
+    expect(withPreservedExtension("Cursor.lnk", "  记事本  ")).toBe(
+      "记事本.lnk",
+    );
   });
 });
 

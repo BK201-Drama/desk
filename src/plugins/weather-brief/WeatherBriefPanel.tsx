@@ -36,11 +36,16 @@ const WMO: Record<number, string> = {
 async function fetchWeather(city: string): Promise<WeatherView> {
   const q = encodeURIComponent(city.trim() || DEFAULT_CITY);
   const geoRes = await fetch(
-    `https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=1&language=zh&format=json`
+    `https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=1&language=zh&format=json`,
   );
   if (!geoRes.ok) throw new Error(`geocode HTTP ${geoRes.status}`);
   const geo = (await geoRes.json()) as {
-    results?: Array<{ name: string; latitude: number; longitude: number; country?: string }>;
+    results?: Array<{
+      name: string;
+      latitude: number;
+      longitude: number;
+      country?: string;
+    }>;
   };
   const hit = geo.results?.[0];
   if (!hit) throw new Error(`找不到城市「${city}」`);
@@ -133,7 +138,8 @@ function WeatherBriefPanel({ ctx }: PluginComponentProps) {
             onFocus={() => void setKeyboard(true)}
             onBlur={() => {
               window.setTimeout(() => {
-                if (!isTextField(document.activeElement)) void setKeyboard(false);
+                if (!isTextField(document.activeElement))
+                  void setKeyboard(false);
               }, 0);
             }}
             onChange={(e) => setDraft(e.target.value)}
@@ -150,7 +156,11 @@ function WeatherBriefPanel({ ctx }: PluginComponentProps) {
               }
             }}
           />
-          <button type="button" className="wb-btn" onClick={() => void saveCity()}>
+          <button
+            type="button"
+            className="wb-btn"
+            onClick={() => void saveCity()}
+          >
             保存
           </button>
         </div>

@@ -121,7 +121,10 @@ export function normalizeFences(raw: unknown): FenceGroup[] {
     .filter((x): x is FenceGroup => x != null);
 }
 
-export function findItemById(fences: FenceGroup[], id: string): FenceItem | null {
+export function findItemById(
+  fences: FenceGroup[],
+  id: string,
+): FenceItem | null {
   for (const f of fences) {
     const item = f.items.find((i) => i.id === id);
     if (item) return item;
@@ -137,14 +140,18 @@ export function matchesFenceSearch(item: FenceItem, q: string): boolean {
   const aliases = SEARCH_ALIASES[item.label] ?? SEARCH_ALIASES[label] ?? [];
   if (aliases.some((a) => a.includes(q) || q.includes(a))) return true;
   for (const tokens of Object.values(SEARCH_ALIASES)) {
-    if (tokens.includes(q) && tokens.some((t) => label.includes(t))) return true;
+    if (tokens.includes(q) && tokens.some((t) => label.includes(t)))
+      return true;
   }
   return false;
 }
 
 export type FenceSearchHit = { item: FenceItem; fence: string };
 
-export function searchFences(fences: FenceGroup[], query: string): FenceSearchHit[] {
+export function searchFences(
+  fences: FenceGroup[],
+  query: string,
+): FenceSearchHit[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const hits: FenceSearchHit[] = [];
@@ -160,7 +167,10 @@ export function totalFenceItems(fences: FenceGroup[]): number {
   return fences.reduce((n, f) => n + f.items.length, 0);
 }
 
-export function applyLayout(fences: FenceGroup[], layout: FenceLayout[]): FenceGroup[] {
+export function applyLayout(
+  fences: FenceGroup[],
+  layout: FenceLayout[],
+): FenceGroup[] {
   if (!layout.length) return fences;
   const byId = new Map<string, FenceItem>();
   for (const f of fences) {
@@ -179,7 +189,12 @@ export function applyLayout(fences: FenceGroup[], layout: FenceLayout[]): FenceG
     }
     // `collapsed` / `rows` 是**显示偏好**，与「按 layout 重排」这件事无关 ——
     // 必须原样带过去。漏掉它们的症状是：保存过一次顺序之后，收起的围栏自己展开了。
-    return { name: f.name, items: [...items, ...sys], collapsed: f.collapsed, rows: f.rows };
+    return {
+      name: f.name,
+      items: [...items, ...sys],
+      collapsed: f.collapsed,
+      rows: f.rows,
+    };
   });
 }
 
@@ -188,7 +203,9 @@ export function layoutFromFences(fences: FenceGroup[]): FenceLayout[] {
     .filter((f) => f.name && f.name !== "系统")
     .map((f) => ({
       name: f.name,
-      ids: f.items.map((i) => i.id).filter((id) => id && !id.startsWith("sys-")),
+      ids: f.items
+        .map((i) => i.id)
+        .filter((id) => id && !id.startsWith("sys-")),
     }));
 }
 
@@ -196,7 +213,7 @@ export function moveItemAcross(
   fences: FenceGroup[],
   itemId: string,
   toFenceName: string,
-  beforeId: string | null
+  beforeId: string | null,
 ): FenceGroup[] {
   let moved: FenceItem | null = null;
   const stripped = fences.map((f) => {

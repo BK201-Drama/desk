@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HostContext } from "../../host/types";
-import { acceptRefresh, afterRefreshAttempt, emptyUsage, normalizeUsage, type CursorUsage, type RefreshSlot } from "./model";
+import {
+  acceptRefresh,
+  afterRefreshAttempt,
+  emptyUsage,
+  normalizeUsage,
+  type CursorUsage,
+  type RefreshSlot,
+} from "./model";
 import { onCursorBoot, peekCursorBoot } from "./boot";
 
 const POLL_MS = 5 * 60 * 1000;
 
 export function useCursorUsage(ctx: HostContext) {
   const [usage, setUsage] = useState<CursorUsage>(
-    () => peekCursorBoot() ?? emptyUsage()
+    () => peekCursorBoot() ?? emptyUsage(),
   );
   const slot = useRef<RefreshSlot>({ busy: false, pending: false });
 

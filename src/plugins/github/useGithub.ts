@@ -13,7 +13,9 @@ const PANEL_REFRESH_MS = 5 * 60 * 1000;
 
 export function useGithubSnapshot(ctx: HostContext) {
   // 首帧用启动预读；若预读仍在飞，监听完成后补上（与 loadAll 并行）
-  const [snap, setSnap] = useState<GithubSnapshot | null>(() => peekGithubBoot());
+  const [snap, setSnap] = useState<GithubSnapshot | null>(() =>
+    peekGithubBoot(),
+  );
   const [errorText, setErrorText] = useState<string | null>(null);
 
   const applyRaw = useCallback((raw: unknown, source: "cache" | "live") => {

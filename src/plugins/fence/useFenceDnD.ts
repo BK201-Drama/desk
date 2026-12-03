@@ -1,4 +1,8 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { DRAG_THRESHOLD_PX, moveItemAcross, type FenceGroup } from "./model";
 
 /**
@@ -22,7 +26,7 @@ import { DRAG_THRESHOLD_PX, moveItemAcross, type FenceGroup } from "./model";
  */
 export function useFenceDnD(
   fences: FenceGroup[],
-  onPersist: (next: FenceGroup[]) => void
+  onPersist: (next: FenceGroup[]) => void,
 ) {
   const fencesRef = useRef(fences);
   fencesRef.current = fences;
@@ -38,7 +42,11 @@ export function useFenceDnD(
   } | null>(null);
   const suppressClick = useRef(false);
 
-  const onAppPointerDown = (e: ReactPointerEvent, itemId: string, fenceName: string) => {
+  const onAppPointerDown = (
+    e: ReactPointerEvent,
+    itemId: string,
+    fenceName: string,
+  ) => {
     // 只认左键。中键/右键不拖 —— 右键要留给菜单。
     if (e.button !== 0) return;
     if (itemId.startsWith("sys-") || fenceName === "系统") return;
@@ -69,15 +77,17 @@ export function useFenceDnD(
       }
       ev.preventDefault();
       const el = document.elementFromPoint(ev.clientX, ev.clientY);
-      document.querySelectorAll(".fence-grid.drag-over").forEach((n) => n.classList.remove("drag-over"));
+      document
+        .querySelectorAll(".fence-grid.drag-over")
+        .forEach((n) => n.classList.remove("drag-over"));
       const grid = el?.closest<HTMLElement>(".fence-grid");
       const fence = grid?.closest<HTMLElement>(".fence");
       if (grid && fence && fence.dataset.name !== "系统") {
         grid.classList.add("drag-over");
         p.targetFence = fence.dataset.name;
-        const apps = [...grid.querySelectorAll<HTMLElement>(".fence-app")].filter(
-          (a) => a.dataset.id !== p.itemId
-        );
+        const apps = [
+          ...grid.querySelectorAll<HTMLElement>(".fence-app"),
+        ].filter((a) => a.dataset.id !== p.itemId);
         let beforeId: string | null = null;
         for (const app of apps) {
           const r = app.getBoundingClientRect();
@@ -99,14 +109,16 @@ export function useFenceDnD(
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
-      document.querySelectorAll(".fence-grid.drag-over").forEach((n) => n.classList.remove("drag-over"));
+      document
+        .querySelectorAll(".fence-grid.drag-over")
+        .forEach((n) => n.classList.remove("drag-over"));
       if (p.active && p.targetFence) {
         suppressClick.current = true;
         const next = moveItemAcross(
           fencesRef.current,
           p.itemId,
           p.targetFence,
-          p.beforeId ?? null
+          p.beforeId ?? null,
         );
         onPersist(next);
       }

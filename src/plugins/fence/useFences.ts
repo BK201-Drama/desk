@@ -28,7 +28,7 @@ export function useFences(ctx: HostContext) {
         setFences([]);
       }
     },
-    [ctx]
+    [ctx],
   );
 
   const persistOrder = useCallback(
@@ -43,7 +43,7 @@ export function useFences(ctx: HostContext) {
         console.error("fence_save_order", e);
       }
     },
-    [ctx]
+    [ctx],
   );
 
   /**
@@ -55,10 +55,12 @@ export function useFences(ctx: HostContext) {
   const persistUi = useCallback(
     async (
       name: string,
-      patch: { collapsed?: boolean; rows?: number }
+      patch: { collapsed?: boolean; rows?: number },
     ): Promise<string | null> => {
       const before = fencesRef.current;
-      setFences((cur) => cur.map((f) => (f.name === name ? { ...f, ...patch } : f)));
+      setFences((cur) =>
+        cur.map((f) => (f.name === name ? { ...f, ...patch } : f)),
+      );
       try {
         const raw = await ctx.invoke("fence_save_ui", {
           name,
@@ -73,7 +75,7 @@ export function useFences(ctx: HostContext) {
         return String(e);
       }
     },
-    [ctx]
+    [ctx],
   );
 
   /** 只负责「打开」。记入最近由调用方（FencePanel::doLaunch）决定 —— 这里不该知道 recent。 */
@@ -85,7 +87,7 @@ export function useFences(ctx: HostContext) {
         .then(() => ctx.emit("fence:launch", { path, id }))
         .catch((err) => console.error(err));
     },
-    [ctx]
+    [ctx],
   );
 
   useEffect(() => {

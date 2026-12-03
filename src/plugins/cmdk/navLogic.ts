@@ -22,13 +22,17 @@ export function collectCommands(
   searching: boolean,
   extras: HostCommand[],
   allCommands: HostCommand[],
-  pinnedIds: readonly string[] = PINNED_COMMAND_IDS
+  pinnedIds: readonly string[] = PINNED_COMMAND_IDS,
 ): HostCommand[] {
-  const cmds = allCommands.filter((c) => c.id !== "cmdk:open" && c.id !== "open");
+  const cmds = allCommands.filter(
+    (c) => c.id !== "cmdk:open" && c.id !== "open",
+  );
   const byId = new Map(cmds.map((c) => [c.id, c]));
   const pinned = searching
     ? []
-    : pinnedIds.map((id) => byId.get(id)).filter((c): c is HostCommand => c != null);
+    : pinnedIds
+        .map((id) => byId.get(id))
+        .filter((c): c is HostCommand => c != null);
   const rest = searching ? cmds : [];
   const merged: HostCommand[] = [...extras, ...pinned, ...rest];
 
@@ -36,7 +40,8 @@ export function collectCommands(
   const out: HostCommand[] = [];
   for (const c of merged) {
     if (seen.has(c.id)) continue;
-    if (c.id.startsWith("host:enable:") || c.id.startsWith("host:disable:")) continue;
+    if (c.id.startsWith("host:enable:") || c.id.startsWith("host:disable:"))
+      continue;
     seen.add(c.id);
     out.push(c);
   }
@@ -54,7 +59,7 @@ export function collectNav(
   filter: string,
   disabledIds: Set<string>,
   commands: HostCommand[],
-  toggles: AppearanceToggle[] = []
+  toggles: AppearanceToggle[] = [],
 ): NavItem[] {
   const q = filter.trim().toLowerCase();
   const searching = q.length > 0;
@@ -93,7 +98,10 @@ export function collectNav(
 
   const pluginIds = searching
     ? Object.keys(PLUGIN_LABEL)
-    : [...MAIN_PLUGINS, ...EXTENDED_PLUGINS.filter((id) => !disabledIds.has(id))];
+    : [
+        ...MAIN_PLUGINS,
+        ...EXTENDED_PLUGINS.filter((id) => !disabledIds.has(id)),
+      ];
 
   for (const id of pluginIds) {
     const title = PLUGIN_LABEL[id];

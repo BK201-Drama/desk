@@ -56,44 +56,56 @@ describe("插件名册与真实插件目录一致", () => {
   });
 
   it("每个插件目录都在 PLUGIN_LABEL 里（漏了 = 命令面板列不出、也搜不到）", () => {
-    const missing = ids.filter((id) => !labeled.has(id) && !(id in ROSTER_EXEMPT));
+    const missing = ids.filter(
+      (id) => !labeled.has(id) && !(id in ROSTER_EXEMPT),
+    );
     expect(
       missing,
       `这些插件没有标签，命令面板里列不出也搜不到：${missing.join(", ")}\n` +
-        "在 PLUGIN_LABEL 补一行，或加进 ROSTER_EXEMPT 并写清理由。"
+        "在 PLUGIN_LABEL 补一行，或加进 ROSTER_EXEMPT 并写清理由。",
     ).toEqual([]);
   });
 
   it("每个插件目录都在 MAIN 或 EXTENDED 里（都不在 = 没有入口打开它）", () => {
-    const missing = ids.filter((id) => !listed.has(id) && !(id in ROSTER_EXEMPT));
+    const missing = ids.filter(
+      (id) => !listed.has(id) && !(id in ROSTER_EXEMPT),
+    );
     expect(
       missing,
       `这些插件不在任何名单里：${missing.join(", ")}\n` +
         "注意：MAIN 是无条件全列的，EXTENDED 会被预设的 disabled 过滤掉 —— " +
-        "**默认 disabled 的插件放进 EXTENDED 等于永远不显示**，那类必须放 MAIN。"
+        "**默认 disabled 的插件放进 EXTENDED 等于永远不显示**，那类必须放 MAIN。",
     ).toEqual([]);
   });
 
   it("每个插件目录都在 ALL_KNOWN_PLUGINS 里（漏了 = 方案编辑器两条 chip 轨对不上）", () => {
-    const missing = ids.filter((id) => !known.has(id) && !(id in ROSTER_EXEMPT));
+    const missing = ids.filter(
+      (id) => !known.has(id) && !(id in ROSTER_EXEMPT),
+    );
     expect(
       missing,
       `这些插件不在 ALL_KNOWN_PLUGINS 里：${missing.join(", ")}\n` +
         "它喂的是方案编辑器的「已保存」轨，而「当前」轨走的是实际挂载的插件 —— " +
-        "两边名单一分叉，用户会以为方案没存住。"
+        "两边名单一分叉，用户会以为方案没存住。",
     ).toEqual([]);
   });
 
   it("豁免表里没有已经登记的条目（清单不许过期）", () => {
     const stale = Object.keys(ROSTER_EXEMPT).filter(
-      (id) => labeled.has(id) && listed.has(id) && known.has(id)
+      (id) => labeled.has(id) && listed.has(id) && known.has(id),
     );
-    expect(stale, `这些已经登记了，请从 ROSTER_EXEMPT 删掉：${stale.join(", ")}`).toEqual([]);
+    expect(
+      stale,
+      `这些已经登记了，请从 ROSTER_EXEMPT 删掉：${stale.join(", ")}`,
+    ).toEqual([]);
   });
 
   it("豁免表里没有不存在的插件（清单本身不许腐烂）", () => {
     const bogus = Object.keys(ROSTER_EXEMPT).filter((id) => !ids.includes(id));
-    expect(bogus, `ROSTER_EXEMPT 里有不存在的插件：${bogus.join(", ")}`).toEqual([]);
+    expect(
+      bogus,
+      `ROSTER_EXEMPT 里有不存在的插件：${bogus.join(", ")}`,
+    ).toEqual([]);
   });
 
   it("豁免表每条都写了理由（空白理由 = 又一个沉默）", () => {

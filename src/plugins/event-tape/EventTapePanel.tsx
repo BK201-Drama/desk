@@ -29,7 +29,7 @@ export function EventTapePanel({ ctx }: PluginComponentProps) {
           type: ev.type,
           source: ev.source,
           text: summarizeTape(ev.type, ev.detail),
-        })
+        }),
       );
     });
     return () => unsub();

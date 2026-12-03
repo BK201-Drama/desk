@@ -49,7 +49,9 @@ export function normalizeUsage(raw: unknown): CursorUsage {
     apiPctUsed: asNumber(o.api_pct_used ?? o.apiPctUsed),
     includedLimitUsd: asNumber(o.included_limit_usd ?? o.includedLimitUsd),
     includedUsedUsd: asNumber(o.included_used_usd ?? o.includedUsedUsd),
-    includedRemainingUsd: asNumber(o.included_remaining_usd ?? o.includedRemainingUsd),
+    includedRemainingUsd: asNumber(
+      o.included_remaining_usd ?? o.includedRemainingUsd,
+    ),
     totalSpendUsd: asNumber(o.total_spend_usd ?? o.totalSpendUsd),
     message: asString(o.message),
     autoMessage: asString(o.auto_message ?? o.autoMessage),
@@ -89,7 +91,11 @@ export function acceptRefresh(slot: RefreshSlot): RefreshSlot {
   return { busy: true, pending: false };
 }
 
-export function afterRefreshAttempt(slot: RefreshSlot): { slot: RefreshSlot; again: boolean } {
-  if (slot.pending) return { slot: { busy: true, pending: false }, again: true };
+export function afterRefreshAttempt(slot: RefreshSlot): {
+  slot: RefreshSlot;
+  again: boolean;
+} {
+  if (slot.pending)
+    return { slot: { busy: true, pending: false }, again: true };
   return { slot: { busy: false, pending: false }, again: false };
 }

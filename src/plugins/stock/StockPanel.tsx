@@ -1,11 +1,7 @@
 import { useEffect } from "react";
 import type { PluginComponentProps } from "../../host/types";
 import { useStockQuotes } from "./useStock";
-import {
-  changeTone,
-  formatChangePct,
-  formatPrice,
-} from "./model";
+import { changeTone, formatChangePct, formatPrice } from "./model";
 import "./panel.css";
 
 export function StockPanel({ ctx }: PluginComponentProps) {
@@ -35,8 +31,12 @@ export function StockPanel({ ctx }: PluginComponentProps) {
                 <div className="stock-name" title={`${q.name} ${q.code}`}>
                   {q.name}
                 </div>
-                <div className={`stock-price is-${tone}`}>{formatPrice(q.price)}</div>
-                <div className={`stock-chg is-${tone}`}>{formatChangePct(q.changePct)}</div>
+                <div className={`stock-price is-${tone}`}>
+                  {formatPrice(q.price)}
+                </div>
+                <div className={`stock-chg is-${tone}`}>
+                  {formatChangePct(q.changePct)}
+                </div>
               </div>
             );
           })}

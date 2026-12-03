@@ -14,6 +14,6 @@ export function useKeyboardInput(ctx: HostContext | null | undefined) {
         console.warn("set_keyboard_input", e);
       }
     },
-    [ctx]
+    [ctx],
   );
 }

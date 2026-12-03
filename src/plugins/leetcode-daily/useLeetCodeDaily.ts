@@ -14,7 +14,9 @@ export function useLeetCodeDaily(ctx: HostContext) {
     busy.current = true;
     try {
       try {
-        const cached = normalizeDaily(await ctx.invoke("leetcode_daily_cached"));
+        const cached = normalizeDaily(
+          await ctx.invoke("leetcode_daily_cached"),
+        );
         if (cached) setDaily((prev) => prev ?? cached);
       } catch {
         /* cache miss ok */

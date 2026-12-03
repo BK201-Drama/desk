@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { appendTapeLine, isTapeNoise, summarizeTape, tapeHeadLabel } from "./model";
+import {
+  appendTapeLine,
+  isTapeNoise,
+  summarizeTape,
+  tapeHeadLabel,
+} from "./model";
 
 describe("isTapeNoise", () => {
   it("filters host commands and cursor chatter", () => {
@@ -26,6 +31,8 @@ describe("appendTapeLine", () => {
 
 describe("tapeHeadLabel", () => {
   it("shows collapsed summary", () => {
-    expect(tapeHeadLabel(true, [{ at: 1, type: "x", text: "" }])).toBe("tape · 1 · x");
+    expect(tapeHeadLabel(true, [{ at: 1, type: "x", text: "" }])).toBe(
+      "tape · 1 · x",
+    );
   });
 });

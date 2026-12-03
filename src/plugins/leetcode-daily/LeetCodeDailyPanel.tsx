@@ -24,13 +24,22 @@ export function LeetCodeDailyPanel({ ctx }: PluginComponentProps) {
   return (
     <div className="lc-card" data-testid="leetcode-daily-panel">
       {error && !daily ? (
-        <button type="button" className="lc-error" onClick={() => void refresh()}>
+        <button
+          type="button"
+          className="lc-error"
+          onClick={() => void refresh()}
+        >
           {error}
         </button>
       ) : !daily ? (
         <div className="lc-empty">加载中…</div>
       ) : (
-        <button type="button" className="lc-row" onClick={open} title="打开题目">
+        <button
+          type="button"
+          className="lc-row"
+          onClick={open}
+          title="打开题目"
+        >
           <span className="lc-title" title={daily.titleCn}>
             {daily.frontendId ? `${daily.frontendId}. ` : ""}
             {daily.titleCn}

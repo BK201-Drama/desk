@@ -1,6 +1,11 @@
 import { asArray, asNumber, asObject, asString } from "../../lib/safe";
 
-export type MulticaIssue = { st: string; title: string; who: string; id: string };
+export type MulticaIssue = {
+  st: string;
+  title: string;
+  who: string;
+  id: string;
+};
 export type MulticaSnapshot = {
   app_url: string;
   inbox: number;

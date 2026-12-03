@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HostContext } from "../../host/types";
-import {
-  DEFAULT_CODES,
-  normalizeQuotes,
-  type StockQuote,
-} from "./model";
+import { DEFAULT_CODES, normalizeQuotes, type StockQuote } from "./model";
 import { onStockBoot, peekStockBoot } from "./boot";
 
 const POLL_MS = 15_000;
 
 export function useStockQuotes(ctx: HostContext) {
-  const [quotes, setQuotes] = useState<StockQuote[]>(() => peekStockBoot() ?? []);
+  const [quotes, setQuotes] = useState<StockQuote[]>(
+    () => peekStockBoot() ?? [],
+  );
   const [error, setError] = useState("");
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const busy = useRef(false);

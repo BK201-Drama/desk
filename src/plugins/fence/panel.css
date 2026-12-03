@@ -222,7 +222,9 @@
   text-align: left;
   font-family: inherit;
   color: var(--ink);
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
 }
 .fence-search-row:hover {
   background: rgba(45, 106, 79, 0.08);
@@ -315,8 +317,8 @@
   min-height: 0;
   /* border-box：max-height 须覆盖 row + gap + 上下 padding，否则一行也会溢出可滚 */
   max-height: calc(
-    var(--fence-row) * var(--fence-rows) + var(--fence-gap) * max(var(--fence-rows) - 1, 0) +
-      var(--fence-pad-y) * 2 + 2px
+    var(--fence-row) * var(--fence-rows) + var(--fence-gap) *
+      max(var(--fence-rows) - 1, 0) + var(--fence-pad-y) * 2 + 2px
   );
   overflow-y: auto;
   overflow-x: hidden;
@@ -361,7 +363,9 @@
   font-family: inherit;
   padding: 3px 2px;
   border-radius: 8px;
-  transition: background 0.12s ease, transform 0.12s ease;
+  transition:
+    background 0.12s ease,
+    transform 0.12s ease;
   box-sizing: border-box;
 }
 .fence-app:hover {
@@ -417,7 +421,9 @@
   background-position: center;
   background-color: rgba(255, 255, 255, 0.25);
   flex-shrink: 0;
-  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
 }
 
 .fence-search-empty-wrap {
@@ -891,11 +897,26 @@ html[data-desk-theme="night"] {
 
    `ROWS_MAX` 在下面这几条、`model.ts`、`index.rs` 三处各写一遍，一致性由
    `index.rs` 的 `rows_max_matches_frontend` 钉住 —— 加一条 `.rows-N` 就得三处一起改。 */
-.pane-fences #fences .fence-grid.rows-1 { --fence-rows: 1; overflow-y: auto; }
-.pane-fences #fences .fence-grid.rows-2 { --fence-rows: 2; overflow-y: auto; }
-.pane-fences #fences .fence-grid.rows-3 { --fence-rows: 3; overflow-y: auto; }
-.pane-fences #fences .fence-grid.rows-4 { --fence-rows: 4; overflow-y: auto; }
-.pane-fences #fences .fence-grid.rows-5 { --fence-rows: 5; overflow-y: auto; }
+.pane-fences #fences .fence-grid.rows-1 {
+  --fence-rows: 1;
+  overflow-y: auto;
+}
+.pane-fences #fences .fence-grid.rows-2 {
+  --fence-rows: 2;
+  overflow-y: auto;
+}
+.pane-fences #fences .fence-grid.rows-3 {
+  --fence-rows: 3;
+  overflow-y: auto;
+}
+.pane-fences #fences .fence-grid.rows-4 {
+  --fence-rows: 4;
+  overflow-y: auto;
+}
+.pane-fences #fences .fence-grid.rows-5 {
+  --fence-rows: 5;
+  overflow-y: auto;
+}
 
 /* `touch-action: none` 是触摸屏拖图标的开关：不加的话 WebView 会把这一串 pointer 事件
    当成滚动意图收走，拖到一半就没事件了。代价认下来：拖图标时不能再顺势滚动围栏
@@ -917,4 +938,3 @@ html[data-desk-theme="night"] {
   outline-offset: 1px;
   border-radius: 4px;
 }
-

@@ -8,7 +8,14 @@
  * 1.6384，**不许写死**，量出来（`measureZoom`）；④ 子菜单也必须是 fixed（否则包含块回到 pane
  * 内部、向左展开会被左边缘切掉）—— `.fence-menu-li` 的 `position: static` 即为此。
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { HostContext } from "../../host/types";
 import type { CommandName } from "../../generated/commands";
 import type { FenceDialogApi } from "./FenceDialog";
@@ -74,7 +81,9 @@ export function FenceContextMenu({ target, io, at, onClose, zoomEl }: Props) {
     const zoom = measureZoom(zoomEl);
     zoomRef.current = zoom;
     const r = el.getBoundingClientRect();
-    setPos(toCss(clampToViewport(at, { w: r.width, h: r.height }, viewport()), zoom));
+    setPos(
+      toCss(clampToViewport(at, { w: r.width, h: r.height }, viewport()), zoom),
+    );
   }, [at, zoomEl]);
 
   // 点外面关。放**捕获**阶段：菜单外的先关掉、事件再照常落到它本来该去的地方。
@@ -117,7 +126,7 @@ export function FenceContextMenu({ target, io, at, onClose, zoomEl }: Props) {
       onClose();
       item.run();
     },
-    [onClose]
+    [onClose],
   );
 
   return (
@@ -135,7 +144,11 @@ export function FenceContextMenu({ target, io, at, onClose, zoomEl }: Props) {
         {items.map((item, idx) =>
           isSeparator(item) ? (
             // 分隔线没有 id 可言（SEP 是同一个对象被复用多次），只能用下标当 key。
-            <li key={`sep-${idx}`} className="fence-menu-sep" role="separator" />
+            <li
+              key={`sep-${idx}`}
+              className="fence-menu-sep"
+              role="separator"
+            />
           ) : (
             <li
               key={item.id}
@@ -146,7 +159,9 @@ export function FenceContextMenu({ target, io, at, onClose, zoomEl }: Props) {
                 const r = e.currentTarget.getBoundingClientRect();
                 setSub(item.submenu ? { id: item.id, anchor: r } : null);
               }}
-              onPointerLeave={() => setSub((s) => (s?.id === item.id ? null : s))}
+              onPointerLeave={() =>
+                setSub((s) => (s?.id === item.id ? null : s))
+              }
             >
               <button
                 type="button"
@@ -158,7 +173,10 @@ export function FenceContextMenu({ target, io, at, onClose, zoomEl }: Props) {
                 aria-expanded={item.submenu ? sub?.id === item.id : undefined}
                 onClick={(e) => {
                   if (item.submenu) {
-                    setSub({ id: item.id, anchor: e.currentTarget.getBoundingClientRect() });
+                    setSub({
+                      id: item.id,
+                      anchor: e.currentTarget.getBoundingClientRect(),
+                    });
                     return;
                   }
                   pick(item);
@@ -180,7 +198,7 @@ export function FenceContextMenu({ target, io, at, onClose, zoomEl }: Props) {
                 />
               ) : null}
             </li>
-          )
+          ),
         )}
       </ul>
     </div>
@@ -209,7 +227,16 @@ function SubMenu({
     // 优先向右展开；右边放不下就翻到左边。pane 挂在右半边，实际几乎总是向左。
     let x = anchor.right + GAP;
     if (x + r.width > window.innerWidth) x = anchor.left - r.width - GAP;
-    setPos(toCss(clampToViewport({ x, y: anchor.top }, { w: r.width, h: r.height }, viewport()), zoom));
+    setPos(
+      toCss(
+        clampToViewport(
+          { x, y: anchor.top },
+          { w: r.width, h: r.height },
+          viewport(),
+        ),
+        zoom,
+      ),
+    );
   }, [anchor, zoom, items]);
 
   return (
@@ -263,7 +290,7 @@ export function useMenuIo(
   ui: {
     setCollapsed: (name: string, collapsed: boolean) => void;
     setRows: (name: string, rows: number) => void;
-  }
+  },
 ): MenuIo {
   const call = useCallback(
     (cmd: CommandName, args?: Record<string, unknown>) => {
@@ -272,7 +299,7 @@ export function useMenuIo(
         .invoke(cmd, args)
         .catch((e) => void dlg.alert({ title: "操作失败", detail: String(e) }));
     },
-    [ctx, dlg]
+    [ctx, dlg],
   );
 
   return useMemo<MenuIo>(
@@ -311,6 +338,6 @@ export function useMenuIo(
       setCollapsed: (name, collapsed) => ui.setCollapsed(name, collapsed),
       setRows: (name, rows) => ui.setRows(name, rows),
     }),
-    [call, open, ui]
+    [call, open, ui],
   );
 }

@@ -30,6 +30,8 @@ describe("trackKey / stabilizeStatus", () => {
 
 describe("displayTitle", () => {
   it("inactive", () => {
-    expect(displayTitle(normalizeNowPlaying({ active: false }))).toBe("未在播放");
+    expect(displayTitle(normalizeNowPlaying({ active: false }))).toBe(
+      "未在播放",
+    );
   });
 });

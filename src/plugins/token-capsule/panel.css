@@ -69,7 +69,9 @@
   border-radius: 999px;
   /* 全程冷灰蓝，用量高只加深，不用红/橙抢视线 */
   background: #6b8cae;
-  transition: width 0.3s ease, background 0.3s ease;
+  transition:
+    width 0.3s ease,
+    background 0.3s ease;
 }
 
 .tc-card.tone-warn .tc-bar-fill {

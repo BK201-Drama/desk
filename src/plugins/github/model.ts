@@ -41,7 +41,7 @@ export function normalizeGithubSnapshot(raw: unknown): GithubSnapshot {
   const o = asObject<Record<string, unknown>>(raw) ?? {};
   const weeksRaw = asArray<unknown>(o.weeks);
   const weeks = weeksRaw.map((w) =>
-    asArray<unknown>(w).map((n) => asNumber(n, 0))
+    asArray<unknown>(w).map((n) => asNumber(n, 0)),
   );
   return {
     login: asString(o.login),

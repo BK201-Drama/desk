@@ -116,7 +116,9 @@ function RingView({
         </svg>
         <div className="sys-res-center">
           <div className="sys-res-pct">{pctText}</div>
-          <div className={`sys-res-sub${subIsApp ? " is-app" : ""}`}>{subText}</div>
+          <div className={`sys-res-sub${subIsApp ? " is-app" : ""}`}>
+            {subText}
+          </div>
         </div>
       </div>
     </div>

@@ -15,7 +15,13 @@ const sample: FenceGroup[] = [
   {
     name: "游戏",
     items: [
-      { id: "1", label: "英雄联盟", path: "C:/lol.exe", icon: null, isDir: false },
+      {
+        id: "1",
+        label: "英雄联盟",
+        path: "C:/lol.exe",
+        icon: null,
+        isDir: false,
+      },
       { id: "2", label: "Other", path: "C:/o.exe", icon: null, isDir: false },
     ],
     collapsed: false,
@@ -23,7 +29,15 @@ const sample: FenceGroup[] = [
   },
   {
     name: "工具",
-    items: [{ id: "3", label: "飞书", path: "C:/feishu.exe", icon: null, isDir: false }],
+    items: [
+      {
+        id: "3",
+        label: "飞书",
+        path: "C:/feishu.exe",
+        icon: null,
+        isDir: false,
+      },
+    ],
     collapsed: false,
     rows: 0,
   },
@@ -36,11 +50,20 @@ describe("normalizeFences", () => {
 
   it("is_dir 缺字段 / 写成字符串都算「不是目录」", () => {
     const [f] = normalizeFences([
-      { name: "文件夹", items: [
-        { id: "a", label: "下载", path: "C:/下载", icon: null, is_dir: true },
-        { id: "b", label: "无字段", path: "C:/b", icon: null },
-        { id: "c", label: "字符串", path: "C:/c", icon: null, is_dir: "true" },
-      ] },
+      {
+        name: "文件夹",
+        items: [
+          { id: "a", label: "下载", path: "C:/下载", icon: null, is_dir: true },
+          { id: "b", label: "无字段", path: "C:/b", icon: null },
+          {
+            id: "c",
+            label: "字符串",
+            path: "C:/c",
+            icon: null,
+            is_dir: "true",
+          },
+        ],
+      },
     ]);
     expect(f.items.map((i) => i.isDir)).toEqual([true, false, false]);
   });
@@ -67,7 +90,9 @@ describe("normalizeFences", () => {
   });
 
   it("collapsed: true 与合法 rows 原样读进来", () => {
-    const [f] = normalizeFences([{ name: "工作", items: [], collapsed: true, rows: 3 }]);
+    const [f] = normalizeFences([
+      { name: "工作", items: [], collapsed: true, rows: 3 },
+    ]);
     expect(f.collapsed).toBe(true);
     expect(f.rows).toBe(3);
   });
@@ -75,8 +100,15 @@ describe("normalizeFences", () => {
 
 describe("clampRows / gridClass", () => {
   it("0 与非法值都是「自动」，其余夹在 1..ROWS_MAX", () => {
-    expect([clampRows(0), clampRows(-2), clampRows(NaN), clampRows("3")]).toEqual([0, 0, 0, 0]);
-    expect([clampRows(1), clampRows(3), clampRows(99), clampRows(2.7)]).toEqual([1, 3, ROWS_MAX, 2]);
+    expect([
+      clampRows(0),
+      clampRows(-2),
+      clampRows(NaN),
+      clampRows("3"),
+    ]).toEqual([0, 0, 0, 0]);
+    expect([clampRows(1), clampRows(3), clampRows(99), clampRows(2.7)]).toEqual(
+      [1, 3, ROWS_MAX, 2],
+    );
   });
 
   it("自动时**原样**返回 fence-grid，不拼尾随空格", () => {
@@ -125,7 +157,10 @@ describe("moveItemAcross", () => {
 describe("applyLayout", () => {
   /** 同一件事的第二个落点：按 layout 重排之后，显示偏好也得原样在。 */
   it("preserves collapsed / rows", () => {
-    const src: FenceGroup[] = [{ ...sample[0], collapsed: true, rows: 5 }, sample[1]];
+    const src: FenceGroup[] = [
+      { ...sample[0], collapsed: true, rows: 5 },
+      sample[1],
+    ];
     const next = applyLayout(src, [
       { name: "游戏", ids: ["2", "1"] },
       { name: "工具", ids: ["3"] },

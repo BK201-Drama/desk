@@ -56,7 +56,10 @@ export type HostContext = {
   pluginId: string;
   permissions: ReadonlySet<string>;
   /** `cmd` 是 `CommandName`（`src/generated/commands.ts`），不是 `string` —— 拼错命令名这里是 `tsc` 错误。 */
-  invoke: <T = unknown>(cmd: CommandName, args?: Record<string, unknown>) => Promise<T>;
+  invoke: <T = unknown>(
+    cmd: CommandName,
+    args?: Record<string, unknown>,
+  ) => Promise<T>;
   openUrl: (url: string) => Promise<void>;
   convertFileSrc: (path: string) => string;
   editing: () => boolean;

@@ -26,7 +26,11 @@ export function useRecents(ctx: HostContext, fences: FenceGroup[]) {
   const reload = useCallback(async () => {
     try {
       const raw = await ctx.invoke<unknown>("recent_list");
-      setIds(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+      setIds(
+        Array.isArray(raw)
+          ? raw.filter((x): x is string => typeof x === "string")
+          : [],
+      );
     } catch {
       setIds([]);
     }
@@ -42,11 +46,15 @@ export function useRecents(ctx: HostContext, fences: FenceGroup[]) {
       void ctx
         .invoke<unknown>("recent_push", { id })
         .then((raw) =>
-          setIds(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [])
+          setIds(
+            Array.isArray(raw)
+              ? raw.filter((x): x is string => typeof x === "string")
+              : [],
+          ),
         )
         .catch(() => {});
     },
-    [ctx]
+    [ctx],
   );
 
   const items = useMemo(
@@ -56,7 +64,7 @@ export function useRecents(ctx: HostContext, fences: FenceGroup[]) {
         .map((id) => findItemById(fences, id))
         // sys- 不进最近；图标已被删掉的条目也在这里自然掉队
         .filter((x): x is FenceItem => x !== null && !x.id.startsWith("sys-")),
-    [ids, fences]
+    [ids, fences],
   );
 
   return { items, push };

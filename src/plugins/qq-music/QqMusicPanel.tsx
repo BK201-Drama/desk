@@ -25,7 +25,8 @@ const ICON_PAUSE = (
 );
 
 export function QqMusicPanel({ ctx }: PluginComponentProps) {
-  const { title, artistLine, playing, cover, act, launchForeground, refresh } = useQqMusic(ctx);
+  const { title, artistLine, playing, cover, act, launchForeground, refresh } =
+    useQqMusic(ctx);
 
   useEffect(() => {
     const unsubs = [
@@ -52,12 +53,19 @@ export function QqMusicPanel({ ctx }: PluginComponentProps) {
   }, [ctx, act, launchForeground, refresh]);
 
   return (
-    <div className={`qqm-card${playing ? " is-playing" : ""}`} data-testid="qq-music-panel">
+    <div
+      className={`qqm-card${playing ? " is-playing" : ""}`}
+      data-testid="qq-music-panel"
+    >
       <button
         type="button"
         className="qqm-art"
         title="打开 QQ 音乐前台"
-        style={cover ? { backgroundImage: `url('${cover.replace(/'/g, "%27")}')` } : undefined}
+        style={
+          cover
+            ? { backgroundImage: `url('${cover.replace(/'/g, "%27")}')` }
+            : undefined
+        }
         onClick={() => void launchForeground()}
       >
         {!cover && <span className="qqm-art-fallback">♪</span>}

@@ -5,7 +5,11 @@
  * - 新增：只加目录；`_` 前缀跳过
  * - 面板自包含；跨插件工具见 `src/lib/`
  */
-import type { BundledPlugin, PluginManifest, PluginModule } from "../host/types";
+import type {
+  BundledPlugin,
+  PluginManifest,
+  PluginModule,
+} from "../host/types";
 import githubPanel from "./github/panel";
 import stockPanel from "./stock/panel";
 import tokenCapsulePanel from "./token-capsule/panel";
@@ -59,7 +63,7 @@ function discoverBundledPlugins(): BundledPlugin[] {
 
     if (manifest.id !== dir) {
       console.warn(
-        `[plugins] dir "${dir}" ≠ manifest.id "${manifest.id}"; discovery uses folder path, runtime id is manifest.id`
+        `[plugins] dir "${dir}" ≠ manifest.id "${manifest.id}"; discovery uses folder path, runtime id is manifest.id`,
       );
     }
 
@@ -75,7 +79,9 @@ function discoverBundledPlugins(): BundledPlugin[] {
   }
 
   return out.sort(
-    (a, b) => (a.manifest.order ?? 100) - (b.manifest.order ?? 100) || a.manifest.id.localeCompare(b.manifest.id)
+    (a, b) =>
+      (a.manifest.order ?? 100) - (b.manifest.order ?? 100) ||
+      a.manifest.id.localeCompare(b.manifest.id),
   );
 }
 

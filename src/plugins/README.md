@@ -11,11 +11,11 @@
 
 ## 约定
 
-| 做 | 不做 |
-|----|------|
-| 一切放在 `plugins/<id>/` | 再建 `domain/` / `application/` / `features/` |
-| 跨插件工具放 `src/lib/` | `window.__desk*` 暗桥 |
-| 跨面板动作用 `DeskShellProvider` | 宿主 import 面板内部实现 |
+| 做                               | 不做                                          |
+| -------------------------------- | --------------------------------------------- |
+| 一切放在 `plugins/<id>/`         | 再建 `domain/` / `application/` / `features/` |
+| 跨插件工具放 `src/lib/`          | `window.__desk*` 暗桥                         |
+| 跨面板动作用 `DeskShellProvider` | 宿主 import 面板内部实现                      |
 
 ## 架构
 

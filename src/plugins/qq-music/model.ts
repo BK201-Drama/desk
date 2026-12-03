@@ -62,7 +62,7 @@ export function trackKey(d: NowPlaying | null): string {
 export function stabilizeStatus(
   next: NowPlaying,
   prev: NowPlaying | null,
-  lastStable: string
+  lastStable: string,
 ): { status: string; lastStable: string } {
   const s = next.status;
   if (s === "playing" || s === "paused" || s === "stopped") {
@@ -85,5 +85,7 @@ export function displayTitle(d: NowPlaying | null): string {
 
 export function displayArtist(d: NowPlaying | null): string {
   if (!d) return "连接 QQ 音乐中…";
-  return d.active ? d.artist || d.album || "QQ 音乐" : d.hint || "连接 QQ 音乐中…";
+  return d.active
+    ? d.artist || d.album || "QQ 音乐"
+    : d.hint || "连接 QQ 音乐中…";
 }

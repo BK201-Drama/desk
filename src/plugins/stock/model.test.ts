@@ -9,7 +9,13 @@ import {
 describe("normalizeQuotes", () => {
   it("maps snake_case fields", () => {
     const list = normalizeQuotes([
-      { code: "600519", name: "贵州茅台", price: 1680.5, change_pct: 1.25, market: "sh" },
+      {
+        code: "600519",
+        name: "贵州茅台",
+        price: 1680.5,
+        change_pct: 1.25,
+        market: "sh",
+      },
     ]);
     expect(list).toHaveLength(1);
     expect(list[0].changePct).toBe(1.25);
@@ -17,7 +23,9 @@ describe("normalizeQuotes", () => {
   });
 
   it("skips bad rows", () => {
-    expect(normalizeQuotes([null, { name: "x" }, { code: "1" }])).toHaveLength(1);
+    expect(normalizeQuotes([null, { name: "x" }, { code: "1" }])).toHaveLength(
+      1,
+    );
   });
 });
 

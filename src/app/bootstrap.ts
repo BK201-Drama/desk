@@ -37,7 +37,8 @@ export type DeskHostBridge = {
 export function createDeskHostBridge(): DeskHostBridge {
   return {
     reloadPlugins: () => reloadPlugins(bundledPlugins),
-    setPluginEnabled: (id, enabled) => setPluginEnabled(id, enabled, bundledPlugins),
+    setPluginEnabled: (id, enabled) =>
+      setPluginEnabled(id, enabled, bundledPlugins),
     movePlugin: async (id, dir) => {
       await movePluginInSlot(id, dir);
     },
@@ -89,7 +90,7 @@ export function bootstrapDesk(_bridge: DeskHostBridge): void {
       emit(
         "host:boot",
         { plugins: bundledPlugins.map((p) => p.manifest.id), ms },
-        "host"
+        "host",
       );
       console.info(`[desk] plugins ready in ${ms}ms`);
       return invoke("boot_mark", { ms }).catch(() => undefined);

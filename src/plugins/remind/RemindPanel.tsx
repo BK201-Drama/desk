@@ -84,13 +84,21 @@ export function RemindPanel({ ctx }: PluginComponentProps) {
       <div className="remind" data-testid="remind-panel">
         <div className="remind-head">
           <span className="remind-label">待办</span>
-          <button type="button" className="remind-add" onClick={() => setPopOpen(true)}>
+          <button
+            type="button"
+            className="remind-add"
+            onClick={() => setPopOpen(true)}
+          >
             + 待办
           </button>
         </div>
         <div className="remind-items">
           {items.length === 0 ? (
-            <button type="button" className="remind-row remind-empty" onClick={() => setPopOpen(true)}>
+            <button
+              type="button"
+              className="remind-row remind-empty"
+              onClick={() => setPopOpen(true)}
+            >
               <div className="body">
                 <strong>暂无待办 · 点这里添加</strong>
               </div>

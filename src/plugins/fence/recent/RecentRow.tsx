@@ -42,7 +42,10 @@ export function RecentRow({
             title={item.label}
             onClick={() => onLaunch(item)}
           >
-            <div className="face" style={fenceIconStyle(ctx, item.icon, item.label)} />
+            <div
+              className="face"
+              style={fenceIconStyle(ctx, item.icon, item.label)}
+            />
             <span className="label">{item.label}</span>
           </button>
         ))}

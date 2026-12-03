@@ -5,6 +5,6 @@ export function useEditing(): boolean {
   return useSyncExternalStore(
     (onStoreChange) => onEditChange(() => onStoreChange()),
     isEditing,
-    () => false
+    () => false,
   );
 }

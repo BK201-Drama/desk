@@ -60,7 +60,9 @@
   stroke-width: 6.5;
   stroke-linecap: butt;
   cursor: pointer;
-  transition: opacity 0.15s ease, stroke-width 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    stroke-width 0.15s ease;
 }
 
 .sys-res-seg.is-hot {

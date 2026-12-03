@@ -39,8 +39,12 @@ describe("collectNav", () => {
   it("lists main plugins when not searching", () => {
     const items = collectNav("", new Set(["hello"]), []);
     const plugins = items.filter((i) => i.kind === "plugin");
-    expect(plugins.some((p) => p.kind === "plugin" && p.id === "github")).toBe(true);
-    expect(plugins.some((p) => p.kind === "plugin" && p.id === "hello")).toBe(false);
+    expect(plugins.some((p) => p.kind === "plugin" && p.id === "github")).toBe(
+      true,
+    );
+    expect(plugins.some((p) => p.kind === "plugin" && p.id === "hello")).toBe(
+      false,
+    );
   });
 
   it("filters by query", () => {
@@ -57,7 +61,7 @@ describe("collectNav", () => {
       "",
       new Set(),
       [],
-      [{ id: "night", title: "夜间模式", group: "外观", on: true }]
+      [{ id: "night", title: "夜间模式", group: "外观", on: true }],
     );
     expect(items[0]).toMatchObject({ kind: "toggle", id: "night", on: true });
   });
@@ -67,7 +71,7 @@ describe("collectNav", () => {
       "夜间",
       new Set(),
       [{ id: "x", title: "Alpha", group: "Desk", run: async () => {} }],
-      [{ id: "night", title: "夜间模式", group: "外观", on: false }]
+      [{ id: "night", title: "夜间模式", group: "外观", on: false }],
     );
     expect(items).toHaveLength(1);
     expect(items[0].kind).toBe("toggle");
@@ -77,8 +81,18 @@ describe("collectNav", () => {
 describe("buildRows", () => {
   it("inserts group headers", () => {
     const rows = buildRows([
-      { kind: "cmd", group: "A", cmd: { id: "1", title: "t", run: async () => {} } },
-      { kind: "plugin", group: "插件", id: "github", title: "GitHub", on: true },
+      {
+        kind: "cmd",
+        group: "A",
+        cmd: { id: "1", title: "t", run: async () => {} },
+      },
+      {
+        kind: "plugin",
+        group: "插件",
+        id: "github",
+        title: "GitHub",
+        on: true,
+      },
     ]);
     expect(rows.filter((r) => r.kind === "head")).toHaveLength(2);
   });

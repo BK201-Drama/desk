@@ -58,7 +58,13 @@ type Props = {
   onMovePlugin: (id: string, dir: -1 | 1) => void;
 };
 
-export function CmdkList({ items, selected, onSelect, onActivate, onMovePlugin }: Props) {
+export function CmdkList({
+  items,
+  selected,
+  onSelect,
+  onActivate,
+  onMovePlugin,
+}: Props) {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -97,7 +103,8 @@ export function CmdkList({ items, selected, onSelect, onActivate, onMovePlugin }
               data-idx={row.index}
               onMouseEnter={() => onSelect(row.index)}
               onClick={(e) => {
-                if ((e.target as HTMLElement).closest(".cmdk-order-btn")) return;
+                if ((e.target as HTMLElement).closest(".cmdk-order-btn"))
+                  return;
                 onActivate(row.index);
               }}
             >
@@ -137,7 +144,9 @@ export function CmdkList({ items, selected, onSelect, onActivate, onMovePlugin }
             onClick={() => onActivate(row.index)}
           >
             <span className="cmdk-title">{item.cmd.title}</span>
-            {item.cmd.hint ? <span className="cmdk-meta">{item.cmd.hint}</span> : null}
+            {item.cmd.hint ? (
+              <span className="cmdk-meta">{item.cmd.hint}</span>
+            ) : null}
           </button>
         );
       })}

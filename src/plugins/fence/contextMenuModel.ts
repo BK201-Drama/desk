@@ -71,7 +71,12 @@ export const SEP_ID = "__sep__";
  * 分组线本身也是一个 `MenuItem` —— 这样 `contextMenuModel` 的返回值仍然是计划里
  * 那个平坦的 `MenuItem[]`，而「哪几项归一组」这个信息只有模型知道（渲染层不该再判一次）。
  */
-export const SEP: MenuItem = { id: SEP_ID, label: "", enabled: false, run: () => {} };
+export const SEP: MenuItem = {
+  id: SEP_ID,
+  label: "",
+  enabled: false,
+  run: () => {},
+};
 
 export const isSeparator = (i: MenuItem): boolean => i.id === SEP_ID;
 
@@ -98,7 +103,9 @@ export function contextMenuModel(target: MenuTarget, io: MenuIo): MenuItem[] {
   if (target.kind === "fence") return fenceMenu(target, io);
   if (target.kind === "sys") {
     const { path: p, id } = target.item;
-    return [{ id: "open", label: "打开", enabled: true, run: () => io.open(p, id) }];
+    return [
+      { id: "open", label: "打开", enabled: true, run: () => io.open(p, id) },
+    ];
   }
   return itemMenu(target.item, target.isDir, io);
 }
@@ -115,11 +122,16 @@ export function contextMenuModel(target: MenuTarget, io: MenuIo): MenuItem[] {
  */
 function fenceMenu(
   t: { name: string; collapsed: boolean; rows: number },
-  io: MenuIo
+  io: MenuIo,
 ): MenuItem[] {
   const rows: MenuItem[] = [
     // 「自动」排第一：它是**默认**，也是「我调坏了，回到原样」的那个出口。
-    { id: "rows-auto", label: "自动", enabled: true, run: () => io.setRows(t.name, 0) },
+    {
+      id: "rows-auto",
+      label: "自动",
+      enabled: true,
+      run: () => io.setRows(t.name, 0),
+    },
   ];
   for (let n = 1; n <= ROWS_MAX; n += 1) {
     rows.push({
@@ -159,8 +171,18 @@ function blankMenu(io: MenuIo): MenuItem[] {
       enabled: true,
       run: () => {},
       submenu: [
-        { id: "new-folder", label: "文件夹", enabled: true, run: () => io.newItem("folder") },
-        { id: "new-txt", label: "文本文档", enabled: true, run: () => io.newItem("txt") },
+        {
+          id: "new-folder",
+          label: "文件夹",
+          enabled: true,
+          run: () => io.newItem("folder"),
+        },
+        {
+          id: "new-txt",
+          label: "文本文档",
+          enabled: true,
+          run: () => io.newItem("txt"),
+        },
       ],
     },
     SEP,
@@ -174,7 +196,12 @@ function itemMenu(item: FenceItem, isDir: boolean, io: MenuIo): MenuItem[] {
     { id: "open", label: "打开", enabled: true, run: () => io.open(p, id) },
   ];
   if (!isDir) {
-    out.push({ id: "open-with", label: "打开方式", enabled: true, run: () => io.openWith(p) });
+    out.push({
+      id: "open-with",
+      label: "打开方式",
+      enabled: true,
+      run: () => io.openWith(p),
+    });
   }
   out.push({
     id: "reveal",
@@ -183,11 +210,31 @@ function itemMenu(item: FenceItem, isDir: boolean, io: MenuIo): MenuItem[] {
     run: () => io.reveal(p),
   });
   out.push(SEP);
-  out.push({ id: "cut", label: "剪切", enabled: true, run: () => io.clipboard(p, true) });
-  out.push({ id: "copy", label: "复制", enabled: true, run: () => io.clipboard(p, false) });
+  out.push({
+    id: "cut",
+    label: "剪切",
+    enabled: true,
+    run: () => io.clipboard(p, true),
+  });
+  out.push({
+    id: "copy",
+    label: "复制",
+    enabled: true,
+    run: () => io.clipboard(p, false),
+  });
   out.push(SEP);
-  out.push({ id: "rename", label: "重命名", enabled: true, run: () => io.rename(p) });
-  out.push({ id: "delete", label: "删除", enabled: true, run: () => io.remove(p) });
+  out.push({
+    id: "rename",
+    label: "重命名",
+    enabled: true,
+    run: () => io.rename(p),
+  });
+  out.push({
+    id: "delete",
+    label: "删除",
+    enabled: true,
+    run: () => io.remove(p),
+  });
   out.push(SEP);
   out.push({
     id: "send-to",
@@ -201,11 +248,21 @@ function itemMenu(item: FenceItem, isDir: boolean, io: MenuIo): MenuItem[] {
         enabled: true,
         run: () => io.sendTo(p),
       },
-      { id: "send-to-zip", label: "压缩包", enabled: true, run: () => io.compress(p) },
+      {
+        id: "send-to-zip",
+        label: "压缩包",
+        enabled: true,
+        run: () => io.compress(p),
+      },
     ],
   });
   out.push(SEP);
-  out.push({ id: "properties", label: "属性", enabled: true, run: () => io.properties(p) });
+  out.push({
+    id: "properties",
+    label: "属性",
+    enabled: true,
+    run: () => io.properties(p),
+  });
   return out;
 }
 
@@ -223,7 +280,7 @@ export function clampToViewport(
   at: { x: number; y: number },
   size: { w: number; h: number },
   view: { w: number; h: number },
-  margin = 4
+  margin = 4,
 ): { x: number; y: number } {
   const maxX = Math.max(margin, view.w - size.w - margin);
   const maxY = Math.max(margin, view.h - size.h - margin);
@@ -249,7 +306,10 @@ export function clampToViewport(
  *
  * 返回空串表示「用户没输入」，调用方据此当成取消。
  */
-export function withPreservedExtension(oldFileName: string, input: string): string {
+export function withPreservedExtension(
+  oldFileName: string,
+  input: string,
+): string {
   const name = input.trim();
   if (!name) return "";
   const oldDot = oldFileName.lastIndexOf(".");

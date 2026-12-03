@@ -42,13 +42,16 @@ const KNOWN_UNMOCKED: Record<string, string> = {
   remind_add: "RemindPanel.tsx 新增提醒",
   remind_toggle: "RemindPanel.tsx 勾选提醒",
   remind_remove: "RemindPanel.tsx 删除提醒",
-  fence_restore: "FencePanel.tsx 两处「还原到系统桌面」；会迁移真文件，e2e 不碰",
+  fence_restore:
+    "FencePanel.tsx 两处「还原到系统桌面」；会迁移真文件，e2e 不碰",
   qqmusic_launch: "useQqMusic.ts 启动 QQ 音乐",
   qqmusic_toggle: "useQqMusic.ts 播放/暂停",
   qqmusic_next: "useQqMusic.ts 下一首",
   qqmusic_prev: "useQqMusic.ts 上一首",
-  set_click_through: "只在 api.ts 的白名单里；全仓无调用点（Rust 侧自己 set_ignore_cursor_events）",
-  github_set_token: "只在 api.ts 的白名单里；全仓无调用点（token 不由前端写入）",
+  set_click_through:
+    "只在 api.ts 的白名单里；全仓无调用点（Rust 侧自己 set_ignore_cursor_events）",
+  github_set_token:
+    "只在 api.ts 的白名单里；全仓无调用点（token 不由前端写入）",
   fence_status: "只在 api.ts 的白名单里；全仓无调用点",
   plugin_save_custom: "只在 api.ts 的白名单里；全仓无调用点",
   qqmusic_ensure_running: "只在 api.ts 的白名单里；全仓无调用点",
@@ -56,8 +59,12 @@ const KNOWN_UNMOCKED: Record<string, string> = {
 
 describe("mock 与真实命令面一致", () => {
   const cases = mockCases();
-  const appCases = cases.filter((c) => !IPC_PREFIXES.some((p) => c.startsWith(p)));
-  const ipcCases = cases.filter((c) => IPC_PREFIXES.some((p) => c.startsWith(p)));
+  const appCases = cases.filter(
+    (c) => !IPC_PREFIXES.some((p) => c.startsWith(p)),
+  );
+  const ipcCases = cases.filter((c) =>
+    IPC_PREFIXES.some((p) => c.startsWith(p)),
+  );
   const commandSet = new Set<string>(COMMANDS);
   const mockSet = new Set(appCases);
 
@@ -66,19 +73,19 @@ describe("mock 与真实命令面一致", () => {
     expect(
       ghosts,
       `mock 里有后端不存在的 case：${ghosts.join(", ")}\n` +
-        "要么删除，要么它其实是 Tauri 的 IPC 通道名（那就该带 plugin:/core: 前缀）。"
+        "要么删除，要么它其实是 Tauri 的 IPC 通道名（那就该带 plugin:/core: 前缀）。",
     ).toEqual([]);
   });
 
   it("每条后端命令要么被 mock 覆盖，要么在 KNOWN_UNMOCKED 里显式登记", () => {
     const uncovered = COMMANDS.filter(
-      (c) => !mockSet.has(c) && !(c in KNOWN_UNMOCKED)
+      (c) => !mockSet.has(c) && !(c in KNOWN_UNMOCKED),
     );
     expect(
       uncovered,
       `这些命令既没有 mock case、也没登记进 KNOWN_UNMOCKED：${uncovered.join(", ")}\n` +
         "在 e2e 里调它们会直接 throw。补一个写出真实形状的 case，" +
-        "或者登记进来并写清为什么可以不 mock。"
+        "或者登记进来并写清为什么可以不 mock。",
     ).toEqual([]);
   });
 
@@ -86,7 +93,7 @@ describe("mock 与真实命令面一致", () => {
     const stale = Object.keys(KNOWN_UNMOCKED).filter((c) => mockSet.has(c));
     expect(
       stale,
-      `这些已经补了 case，请从 KNOWN_UNMOCKED 删掉：${stale.join(", ")}`
+      `这些已经补了 case，请从 KNOWN_UNMOCKED 删掉：${stale.join(", ")}`,
     ).toEqual([]);
   });
 
@@ -94,7 +101,7 @@ describe("mock 与真实命令面一致", () => {
     const bogus = Object.keys(KNOWN_UNMOCKED).filter((c) => !commandSet.has(c));
     expect(
       bogus,
-      `KNOWN_UNMOCKED 里有后端不存在的命令：${bogus.join(", ")}`
+      `KNOWN_UNMOCKED 里有后端不存在的命令：${bogus.join(", ")}`,
     ).toEqual([]);
   });
 

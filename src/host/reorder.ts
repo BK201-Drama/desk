@@ -13,14 +13,18 @@ function pluginRootFromEvent(e: Event): HTMLElement | null {
 }
 
 function setDraggable(on: boolean) {
-  document.querySelectorAll<HTMLElement>("#slot-left > [data-plugin]").forEach((el) => {
-    el.draggable = on;
-    el.classList.toggle("plugin-reorderable", on);
-  });
-  document.querySelectorAll<HTMLElement>("#slot-right > [data-plugin]").forEach((el) => {
-    el.draggable = false;
-    el.classList.remove("plugin-reorderable");
-  });
+  document
+    .querySelectorAll<HTMLElement>("#slot-left > [data-plugin]")
+    .forEach((el) => {
+      el.draggable = on;
+      el.classList.toggle("plugin-reorderable", on);
+    });
+  document
+    .querySelectorAll<HTMLElement>("#slot-right > [data-plugin]")
+    .forEach((el) => {
+      el.draggable = false;
+      el.classList.remove("plugin-reorderable");
+    });
 }
 
 function onDragStart(e: DragEvent) {
@@ -43,7 +47,9 @@ function onDragEnd(e: DragEvent) {
   pluginRootFromEvent(e)?.classList.remove("is-dragging");
   document
     .querySelectorAll(".plugin-drop-before, .plugin-drop-after")
-    .forEach((el) => el.classList.remove("plugin-drop-before", "plugin-drop-after"));
+    .forEach((el) =>
+      el.classList.remove("plugin-drop-before", "plugin-drop-after"),
+    );
   dragId = null;
 }
 
@@ -51,7 +57,10 @@ function onDragOver(e: DragEvent) {
   if (!isEditing() || !dragId) return;
   const over = pluginRootFromEvent(e);
   if (!over?.dataset.plugin || over.dataset.plugin === dragId) return;
-  if (over.parentElement !== document.querySelector(`[data-plugin="${dragId}"]`)?.parentElement) {
+  if (
+    over.parentElement !==
+    document.querySelector(`[data-plugin="${dragId}"]`)?.parentElement
+  ) {
     return;
   }
   e.preventDefault();
@@ -60,7 +69,8 @@ function onDragOver(e: DragEvent) {
   over.classList.toggle("plugin-drop-before", before);
   over.classList.toggle("plugin-drop-after", !before);
   document.querySelectorAll("[data-plugin]").forEach((el) => {
-    if (el !== over) el.classList.remove("plugin-drop-before", "plugin-drop-after");
+    if (el !== over)
+      el.classList.remove("plugin-drop-before", "plugin-drop-after");
   });
 }
 
@@ -71,9 +81,9 @@ async function onDrop(e: DragEvent) {
   e.preventDefault();
   const parent = over.parentElement;
   if (!parent) return;
-  const ids = [...parent.querySelectorAll<HTMLElement>(":scope > [data-plugin]")].map(
-    (el) => el.dataset.plugin!
-  );
+  const ids = [
+    ...parent.querySelectorAll<HTMLElement>(":scope > [data-plugin]"),
+  ].map((el) => el.dataset.plugin!);
   const from = ids.indexOf(dragId);
   let to = ids.indexOf(over.dataset.plugin);
   if (from < 0 || to < 0) return;

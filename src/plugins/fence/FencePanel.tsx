@@ -51,7 +51,10 @@ function AppButton({
       onPointerDown={onPointerDown}
       onClick={onLaunch}
     >
-      <div className="face" style={fenceIconStyle(ctx, item.icon, item.label)} />
+      <div
+        className="face"
+        style={fenceIconStyle(ctx, item.icon, item.label)}
+      />
       <span className="label">{item.label}</span>
     </button>
   );
@@ -60,13 +63,14 @@ function AppButton({
 export function FencePanel({ ctx }: PluginComponentProps) {
   const shell = useDeskShellOptional();
   const setKeyboard = useKeyboardInput(ctx);
-  const { fences, loadError, loadFences, persistOrder, persistUi, launch } = useFences(ctx);
+  const { fences, loadError, loadFences, persistOrder, persistUi, launch } =
+    useFences(ctx);
   const { items: recents, push: pushRecent } = useRecents(ctx, fences);
   // 拖拽**不再需要 ctx**：拆闸之后这个 hook 里没有 `ctx.editing()` 了（见其文件头）。
   // 编辑态本身还在（`doLaunch` 那道闸），只是拖拽不再等它。
   const { draggingId, onAppPointerDown, consumeSuppressClick } = useFenceDnD(
     fences,
-    persistOrder
+    persistOrder,
   );
   const [filter, setFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -75,9 +79,10 @@ export function FencePanel({ ctx }: PluginComponentProps) {
   const [iconsError, setIconsError] = useState<string | null>(null);
   const [editingOn, setEditingOn] = useState(() => ctx.editing());
   /** 打开中的右键菜单。`at` 是打开那一刻的指针位置（屏幕像素）。 */
-  const [menu, setMenu] = useState<{ target: MenuTarget; at: { x: number; y: number } } | null>(
-    null
-  );
+  const [menu, setMenu] = useState<{
+    target: MenuTarget;
+    at: { x: number; y: number };
+  } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const searchOpenRef = useRef(false);
@@ -117,7 +122,7 @@ export function FencePanel({ ctx }: PluginComponentProps) {
       launch(path, id);
       if (id) pushRecent(id);
     },
-    [ctx, launch, pushRecent]
+    [ctx, launch, pushRecent],
   );
 
   /**
@@ -142,16 +147,17 @@ export function FencePanel({ ctx }: PluginComponentProps) {
         if (err) void dialog.alert({ title: "设置没存上", detail: err });
       });
     },
-    [persistUi, dialog]
+    [persistUi, dialog],
   );
 
   /** 菜单那一侧的两个动作。`useMenuIo` 把它记进 useMemo 依赖，所以要**稳定引用**。 */
   const menuUi = useMemo(
     () => ({
-      setCollapsed: (name: string, collapsed: boolean) => applyUi(name, { collapsed }),
+      setCollapsed: (name: string, collapsed: boolean) =>
+        applyUi(name, { collapsed }),
       setRows: (name: string, rows: number) => applyUi(name, { rows }),
     }),
-    [applyUi]
+    [applyUi],
   );
 
   // 菜单的命令通道。`open` 接的就是上面那个 doLaunch —— 于是「从右键菜单打开」
@@ -194,7 +200,13 @@ export function FencePanel({ ctx }: PluginComponentProps) {
         // 问句与按钮文字沿用原来的措辞，一个字没改 —— 换的是框，不是话。
         run: () => {
           void (async () => {
-            if (!(await dialog.confirm({ title: "把图标还原回系统桌面？", okLabel: "还原" }))) return;
+            if (
+              !(await dialog.confirm({
+                title: "把图标还原回系统桌面？",
+                okLabel: "还原",
+              }))
+            )
+              return;
             try {
               await ctx.invoke("fence_restore");
               await loadFences();
@@ -239,12 +251,17 @@ export function FencePanel({ ctx }: PluginComponentProps) {
       }, 0);
     };
     shell?.registerFocusFenceSearch(focusSearch);
-    void ctx.invoke<boolean>("autostart_get").then(setAutostartOn).catch(() => {});
+    void ctx
+      .invoke<boolean>("autostart_get")
+      .then(setAutostartOn)
+      .catch(() => {});
     // 桌面图标开关的**读写探测**。2026-09-13 把按钮挪进命令面板后这里不再存值
     // （按钮没了，也就没有「画成已隐藏还是显示中」这个会骗人的问题），但这次
     // 读取必须留着：spec §8 要求 HideIcons 写失败不阻塞启动，唯一呈现出口就是
     // 下面那条 `fence-warn` 横条，`style-audit` 的 warn 态基线也靠它录。
-    void ctx.invoke<boolean>("fence_icons_visible").catch((e) => setIconsError(String(e)));
+    void ctx
+      .invoke<boolean>("fence_icons_visible")
+      .catch((e) => setIconsError(String(e)));
 
     const keyHandler = (e: KeyboardEvent) => {
       const cmdkOpen = document.querySelector('[data-plugin="cmdk"].show');
@@ -267,7 +284,8 @@ export function FencePanel({ ctx }: PluginComponentProps) {
           setSelected(-1);
           setSearchOpen(false);
           if (inSearch) (active as HTMLElement).blur();
-          else if (!isTextField(document.activeElement)) void setKeyboard(false);
+          else if (!isTextField(document.activeElement))
+            void setKeyboard(false);
         }
         return;
       }
@@ -276,7 +294,8 @@ export function FencePanel({ ctx }: PluginComponentProps) {
         if (!curHits.length) return;
         e.preventDefault();
         setSelected((s) => {
-          if (e.key === "ArrowDown") return s < 0 ? 0 : Math.min(s + 1, curHits.length - 1);
+          if (e.key === "ArrowDown")
+            return s < 0 ? 0 : Math.min(s + 1, curHits.length - 1);
           return s < 0 ? curHits.length - 1 : Math.max(s - 1, 0);
         });
         return;
@@ -346,27 +365,36 @@ export function FencePanel({ ctx }: PluginComponentProps) {
         void setKeyboard(true);
         // 搜索结果行也是条目（带 data-id），一视同仁地给条目菜单。
         const host = t?.closest<HTMLElement>(".fence-app, .fence-search-row");
-        const item = host?.dataset.id ? findItemById(fences, host.dataset.id) : null;
+        const item = host?.dataset.id
+          ? findItemById(fences, host.dataset.id)
+          : null;
         // 围栏**标题**（2026-09-13）：收起 / 高度两项挂这儿。判定走 `data-name`，
         // 于是「最近」那一栏（同样有 `.fence-title`，但**没有** `data-name`，
         // 它不是一个分类）自然落回空白菜单 —— 不必在这里特判它的名字。
         // 次序：条目的 `.fence-app` 不在标题里，两个 closest 不会同时命中，
         // 但仍先判条目 —— 条目菜单是既有的那条路，不该被新分支改变。
-        const fenceEl = t?.closest<HTMLElement>(".fence-title")?.closest<HTMLElement>(".fence");
+        const fenceEl = t
+          ?.closest<HTMLElement>(".fence-title")
+          ?.closest<HTMLElement>(".fence");
         const name = fenceEl?.dataset.name;
         const group = name ? fences.find((f) => f.name === name) : undefined;
         setMenu({
           target: item
             ? targetFor(item)
             : group
-              ? { kind: "fence", name: group.name, collapsed: group.collapsed, rows: group.rows }
+              ? {
+                  kind: "fence",
+                  name: group.name,
+                  collapsed: group.collapsed,
+                  rows: group.rows,
+                }
               : { kind: "blank" },
           at: { x: e.clientX, y: e.clientY },
         });
       }}
       onPointerMove={(e) => {
         const t = (e.target as HTMLElement | null)?.closest<HTMLElement>(
-          ".fence-app, .icon-btn, button, a, input, textarea, select, [role='button']"
+          ".fence-app, .icon-btn, button, a, input, textarea, select, [role='button']",
         );
         let next = "default";
         if (t) {
@@ -444,7 +472,11 @@ export function FencePanel({ ctx }: PluginComponentProps) {
             <button
               type="button"
               className={`icon-btn${autostartOn ? " on" : ""}`}
-              title={autostartOn ? "开机自启：开（点击关闭）" : "开机自启：关（点击开启）"}
+              title={
+                autostartOn
+                  ? "开机自启：开（点击关闭）"
+                  : "开机自启：关（点击开启）"
+              }
               aria-label="开机自启"
               onClick={() => {
                 void (async () => {
@@ -453,7 +485,10 @@ export function FencePanel({ ctx }: PluginComponentProps) {
                     await ctx.invoke("autostart_set", { enabled: !cur });
                     setAutostartOn(!cur);
                   } catch (e) {
-                    await dialog.alert({ title: "开机自启设置失败", detail: String(e) });
+                    await dialog.alert({
+                      title: "开机自启设置失败",
+                      detail: String(e),
+                    });
                   }
                 })();
               }}
@@ -485,13 +520,21 @@ export function FencePanel({ ctx }: PluginComponentProps) {
                 // 措辞也一致。两处都在，是因为一个给命令面板、一个给按钮 ——
                 // 别为了去重把其中一个删掉：命令面板里的那句是给人搜的。
                 void (async () => {
-                  if (!(await dialog.confirm({ title: "把图标还原回系统桌面？", okLabel: "还原" })))
+                  if (
+                    !(await dialog.confirm({
+                      title: "把图标还原回系统桌面？",
+                      okLabel: "还原",
+                    }))
+                  )
                     return;
                   try {
                     await ctx.invoke("fence_restore");
                     await loadFences();
                   } catch (e) {
-                    await dialog.alert({ title: "还原失败", detail: String(e) });
+                    await dialog.alert({
+                      title: "还原失败",
+                      detail: String(e),
+                    });
                   }
                 })();
               }}
@@ -554,7 +597,10 @@ export function FencePanel({ ctx }: PluginComponentProps) {
                 // 浏览器会先让输入框失焦（本回调排进 0ms 定时器），随后才派发
                 // contextmenu（那里借键盘）。这个定时器在**之后**才跑，不挡的话
                 // 它会立刻把菜单刚借到的租约还掉 —— 菜单开着，Esc 与原生对话框又都失效了。
-                if (!isTextField(document.activeElement) && !menuOpenRef.current) {
+                if (
+                  !isTextField(document.activeElement) &&
+                  !menuOpenRef.current
+                ) {
                   void setKeyboard(false);
                   if (!filterRef.current.trim()) {
                     setSearchOpen(false);
@@ -649,7 +695,11 @@ export function FencePanel({ ctx }: PluginComponentProps) {
             #fenceRecent）；「空则不渲染」在 RecentRow 内部。两个条件的归属不同，
             别顺手合并 —— 搜索态基线里 #fenceRecent 是**不存在**的。 */}
         {!q ? (
-          <RecentRow ctx={ctx} items={recents} onLaunch={(i) => tryLaunch(i.path, i.id)} />
+          <RecentRow
+            ctx={ctx}
+            items={recents}
+            onLaunch={(i) => tryLaunch(i.path, i.id)}
+          />
         ) : null}
         {loadError ? (
           <div className="fence">

@@ -44,17 +44,20 @@ export function DeskShellProvider({
       registerOpenCmdk,
       registerFocusFenceSearch,
     }),
-    [bridge, registerOpenCmdk, registerFocusFenceSearch]
+    [bridge, registerOpenCmdk, registerFocusFenceSearch],
   );
 
   return (
-    <DeskShellContext.Provider value={value}>{children}</DeskShellContext.Provider>
+    <DeskShellContext.Provider value={value}>
+      {children}
+    </DeskShellContext.Provider>
   );
 }
 
 export function useDeskShell(): DeskShellValue {
   const ctx = useContext(DeskShellContext);
-  if (!ctx) throw new Error("useDeskShell must be used within DeskShellProvider");
+  if (!ctx)
+    throw new Error("useDeskShell must be used within DeskShellProvider");
   return ctx;
 }
 

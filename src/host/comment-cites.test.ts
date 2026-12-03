@@ -28,7 +28,7 @@ const SOURCES = import.meta.glob(
     "!../../src-tauri/target/**",
     "!../**/dist/**",
   ],
-  { eager: true, query: "?raw", import: "default" }
+  { eager: true, query: "?raw", import: "default" },
 ) as Record<string, string>;
 
 /**
@@ -36,14 +36,15 @@ const SOURCES = import.meta.glob(
  * 否则扫描器会扫到自己那一行（`paths.rs` 那条守卫第一版就是这么炸的）。
  */
 const CITE = new RegExp(
-  "[A-Za-z0-9_./\\\\-]+\\.(?:rs|tsx|ts|css|jsx|js|mjs|cjs)[:：]\\d+"
+  "[A-Za-z0-9_./\\\\-]+\\.(?:rs|tsx|ts|css|jsx|js|mjs|cjs)[:：]\\d+",
 );
 
 const RUST_EXT = /\.rs$/;
 
 /** 这一行是不是注释行。判据取「行首标记」，不做跨行块注释状态机 —— 够用且不会误判。 */
 function isComment(trimmed: string, rust: boolean): boolean {
-  if (rust && (trimmed.startsWith("//") || trimmed.startsWith("*"))) return true;
+  if (rust && (trimmed.startsWith("//") || trimmed.startsWith("*")))
+    return true;
   return trimmed.startsWith("//") || trimmed.startsWith("*");
 }
 
@@ -78,7 +79,7 @@ describe("注释不许引用行号", () => {
     expect(
       empty,
       `这些树的文件数为 0：${empty.join(", ")} —— glob 没伸进去，那棵树的坏引用会被无声放过。\n` +
-        "空转的守卫比没有守卫更坏：它看起来在守。"
+        "空转的守卫比没有守卫更坏：它看起来在守。",
     ).toEqual([]);
   });
 
@@ -87,7 +88,9 @@ describe("注释不许引用行号", () => {
     const planted = "// 见 " + ["ops", "rs"].join(".") + ":" + "123";
     expect(offending("fake.rs", planted)).toEqual(["fake.rs:1"]);
     // 反向：符号引用不许被误报
-    expect(offending("fake.rs", "// 见 `ops::rename_in` 与 `.fence-app .face`")).toEqual([]);
+    expect(
+      offending("fake.rs", "// 见 `ops::rename_in` 与 `.fence-app .face`"),
+    ).toEqual([]);
   });
 
   it("没有任何一条注释用 file:line 指向别处", () => {
@@ -98,7 +101,7 @@ describe("注释不许引用行号", () => {
         "行号会在任何一次改动（哪怕是删注释）时漂移，而所有闸门都是绿的 —— 等你顺着找过去，\n" +
         "落点已经是另一段代码。改引**符号**：`ops::rename_in`、`FencePanel` 的 `doLaunch`、\n" +
         "`fence/panel.css` 的 `.face` —— 符号改名会编译失败，是响的。\n" +
-        "（确实要指某个历史版本的某一行？写明提交号 + 符号名，别写当前行号。）"
+        "（确实要指某个历史版本的某一行？写明提交号 + 符号名，别写当前行号。）",
     ).toEqual([]);
   });
 });

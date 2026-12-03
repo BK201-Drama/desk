@@ -43,16 +43,18 @@ describe("wallpaperTint", () => {
 
   it("applyTint sets rgb var and data attr", () => {
     applyTint({ r: 10, g: 20, b: 30 });
-    expect(document.documentElement.style.getPropertyValue("--desk-tint-rgb")).toBe(
-      "10, 20, 30"
-    );
+    expect(
+      document.documentElement.style.getPropertyValue("--desk-tint-rgb"),
+    ).toBe("10, 20, 30");
     expect(document.documentElement.dataset.deskTint).toBe("on");
   });
 
   it("clearTint removes both", () => {
     applyTint({ r: 1, g: 2, b: 3 });
     clearTint();
-    expect(document.documentElement.style.getPropertyValue("--desk-tint-rgb")).toBe("");
+    expect(
+      document.documentElement.style.getPropertyValue("--desk-tint-rgb"),
+    ).toBe("");
     expect(document.documentElement.dataset.deskTint).toBeUndefined();
   });
 

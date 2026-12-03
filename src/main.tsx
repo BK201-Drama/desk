@@ -26,14 +26,16 @@ async function start() {
     preloadStockBoot().catch(() => undefined),
     preloadCursorBoot().catch(() => undefined),
   ]);
-  console.info(`[desk] panel caches ready in ${Math.round(performance.now() - t0)}ms`);
+  console.info(
+    `[desk] panel caches ready in ${Math.round(performance.now() - t0)}ms`,
+  );
 
   createRoot(el!).render(
     <StrictMode>
       <DeskShellProvider bridge={bridge}>
         <App />
       </DeskShellProvider>
-    </StrictMode>
+    </StrictMode>,
   );
 
   bootstrapDesk(bridge);

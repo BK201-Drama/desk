@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  difficultyLabel,
-  normalizeDaily,
-  problemUrl,
-} from "./model";
+import { difficultyLabel, normalizeDaily, problemUrl } from "./model";
 
 describe("normalizeDaily", () => {
   it("maps snake_case fields from Rust", () => {

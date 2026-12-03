@@ -27,7 +27,7 @@ export function useSchemeActions() {
       await refresh();
       showToast(`已切到${PRESET_LABEL[id] ?? id.replace(/^scheme:/, "")}`);
     },
-    [bridge, refresh]
+    [bridge, refresh],
   );
 
   const applySchemeTab = useCallback(
@@ -38,7 +38,7 @@ export function useSchemeActions() {
       const name = cfg?.schemes?.find((s) => s.id === id)?.name ?? "方案";
       showToast(`已应用「${name}」`);
     },
-    [bridge, config, refresh]
+    [bridge, config, refresh],
   );
 
   const createNewScheme = useCallback(
@@ -52,7 +52,7 @@ export function useSchemeActions() {
       await refresh();
       showToast(`已新建方案（${count + 1}/${MAX_SCHEMES}）`);
     },
-    [bridge, config, refresh]
+    [bridge, config, refresh],
   );
 
   const saveActiveScheme = useCallback(
@@ -70,7 +70,7 @@ export function useSchemeActions() {
         alert(`最多 ${MAX_SCHEMES} 个方案，请选中一个后保存，或先删除`);
       }
     },
-    [bridge, config, refresh]
+    [bridge, config, refresh],
   );
 
   const discardScheme = useCallback(async () => {
@@ -114,7 +114,9 @@ export type SchemeComposerView = {
   canCreate: boolean;
 };
 
-export function buildSchemeComposerView(cfg: PluginsConfig | null): SchemeComposerView | null {
+export function buildSchemeComposerView(
+  cfg: PluginsConfig | null,
+): SchemeComposerView | null {
   if (!cfg) return null;
   const schemes = cfg.schemes ?? [];
   const current = activeScheme(cfg);
@@ -132,6 +134,9 @@ export function buildSchemeComposerView(cfg: PluginsConfig | null): SchemeCompos
   };
 }
 
-export function isBuiltinActive(activePreset: string, presetId: string): boolean {
+export function isBuiltinActive(
+  activePreset: string,
+  presetId: string,
+): boolean {
   return isBuiltinPreset(activePreset) && activePreset === presetId;
 }

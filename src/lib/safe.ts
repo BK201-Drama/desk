@@ -4,7 +4,9 @@ export function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
 }
 
-export function asObject<T extends Record<string, unknown>>(value: unknown): T | null {
+export function asObject<T extends Record<string, unknown>>(
+  value: unknown,
+): T | null {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return value as T;
   }

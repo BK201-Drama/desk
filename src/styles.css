@@ -173,7 +173,9 @@ html[data-desk-theme="night"] .edit-banner kbd {
   letter-spacing: 0.01em;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms ease, transform 180ms ease;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
 }
 
 .desk-toast.show {
@@ -820,7 +822,9 @@ html[data-desk-theme="night"] .edit-banner kbd {
 
 .grid .cell.has-day {
   cursor: pointer;
-  transition: transform 0.1s ease, box-shadow 0.1s ease;
+  transition:
+    transform 0.1s ease,
+    box-shadow 0.1s ease;
 }
 .grid .cell.has-day:hover {
   transform: scale(1.35);
