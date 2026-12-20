@@ -387,7 +387,7 @@ impl Board {
             now.day()
         );
         let cy = y + 40;
-        text_mono(img, x, cy, 120, 26, &time, INK, 20, true);
+        text_mono(img, x, cy, 120, 26, &time, INK, 24, true);
         text(img, x, cy + 26, 90, 12, &date, INK_SOFT, 8, true);
         let year = snap.map(|s| s.year_total.to_string()).unwrap_or_else(|| "—".into());
         text(img, x, cy + 38, 28, 12, "今年", INK_SOFT, 9, false);
@@ -1611,19 +1611,48 @@ fn paint_spark(img: &mut RgbaImage, x: i32, y: i32, w: i32, h: i32, down: &[f64]
         .copied()
         .fold(1.0_f64, f64::max)
         .max(1.0);
-    let mut plot = |series: &[f64], color: [u8; 4]| {
-        if series.len() < 2 {
-            return;
+    let pts = |series: &[f64]| -> Vec<(i32, i32)> {
+        if series.is_empty() {
+            return Vec::new();
         }
-        for i in 0..series.len() {
-            let px = x + (i as i32 * (w - 1)) / (n as i32 - 1).max(1);
-            let t = (series[i] / peak).clamp(0.0, 1.0);
-            let py = y + h - 2 - ((h - 4) as f64 * t).round() as i32;
-            fill_rect(img, px, py, 2, 2, color);
-        }
+        series
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let px = x + (i as i32 * (w - 1)) / (n as i32 - 1).max(1);
+                let t = (*v / peak).clamp(0.0, 1.0);
+                let py = y + h - 2 - ((h - 4) as f64 * t).round() as i32;
+                (px, py)
+            })
+            .collect()
     };
-    plot(down, ACCENT);
-    plot(up, [82, 183, 136, 255]);
+    let down_pts = pts(down);
+    if down_pts.len() >= 2 {
+        for i in 1..down_pts.len() {
+            let (x0, y0) = down_pts[i - 1];
+            let (x1, y1) = down_pts[i];
+            let steps = (x1 - x0).abs().max((y1 - y0).abs()).max(1);
+            for s in 0..=steps {
+                let px = x0 + (x1 - x0) * s / steps;
+                let py = y0 + (y1 - y0) * s / steps;
+                fill_rect(img, px, py, 1, (y + h - 1 - py).max(1), [45, 106, 79, 40]);
+                fill_rect(img, px, py, 2, 2, ACCENT);
+            }
+        }
+    }
+    let up_pts = pts(up);
+    if up_pts.len() >= 2 {
+        for i in 1..up_pts.len() {
+            let (x0, y0) = up_pts[i - 1];
+            let (x1, y1) = up_pts[i];
+            let steps = (x1 - x0).abs().max((y1 - y0).abs()).max(1);
+            for s in 0..=steps {
+                let px = x0 + (x1 - x0) * s / steps;
+                let py = y0 + (y1 - y0) * s / steps;
+                fill_rect(img, px, py, 2, 2, [82, 183, 136, 255]);
+            }
+        }
+    }
 }
 
 fn paint_contrib(img: &mut RgbaImage, x: i32, y: i32, w: i32, snap: &GithubSnapshotDto) {
@@ -1661,7 +1690,15 @@ fn fence_rows(name: &str, custom: u32) -> u32 {
 }
 
 fn parse_hex(s: &str) -> [u8; 4] {
-    let t = s.trim().trim_start_matches('#');
+    let t = s.trim();
+    let t = match t {
+        "var(--lang-ts)" => "#3178c6",
+        "var(--lang-js)" => "#f1e05a",
+        "var(--lang-py)" => "#3572a5",
+        "var(--lang-rs)" => "#dea584",
+        other => other.trim_start_matches('#'),
+    };
+    let t = t.trim_start_matches('#');
     if t.len() >= 6 {
         let r = u8::from_str_radix(&t[0..2], 16).unwrap_or(128);
         let g = u8::from_str_radix(&t[2..4], 16).unwrap_or(128);
