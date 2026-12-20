@@ -5,8 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, EndPaint, FillRect, GetStockObject, BLACK_BRUSH, HBRUSH, PAINTSTRUCT,
+    BeginPaint, DrawTextW, EndPaint, FillRect, GetStockObject, SetBkMode, SetTextColor,
+    BLACK_BRUSH, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, HBRUSH, PAINTSTRUCT, TRANSPARENT,
 };
+use windows::Win32::Foundation::COLORREF;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetClientRect,
@@ -93,6 +95,40 @@ impl DeskWindow {
     }
 }
 
+fn paint_fence_preview(hdc: windows::Win32::Graphics::Gdi::HDC, rc: RECT) {
+    let fences = crate::domain::fence::collect_fences().unwrap_or_default();
+    unsafe {
+        let _ = SetBkMode(hdc, TRANSPARENT);
+        let _ = SetTextColor(hdc, COLORREF(0x00E8E8E8));
+    }
+    let mut y = rc.top + 10;
+    for f in fences {
+        let title = format!("{} · {}", f.name, f.items.len());
+        y = draw_line(hdc, rc, y, 22, &title);
+        for item in f.items.iter().take(10) {
+            y = draw_line(hdc, rc, y, 18, &format!("  {}", item.label));
+        }
+        y += 6;
+        if y > rc.bottom - 24 {
+            break;
+        }
+    }
+}
+
+fn draw_line(hdc: windows::Win32::Graphics::Gdi::HDC, rc: RECT, y: i32, h: i32, text: &str) -> i32 {
+    let mut buf: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut line = RECT {
+        left: rc.left + 12,
+        top: y,
+        right: rc.right - 8,
+        bottom: y + h,
+    };
+    unsafe {
+        let _ = DrawTextW(hdc, &mut buf, &mut line, DT_LEFT | DT_NOPREFIX | DT_END_ELLIPSIS);
+    }
+    y + h
+}
+
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match msg {
         WM_PAINT => {
@@ -104,6 +140,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                     let _ = GetClientRect(hwnd, &mut rc);
                     let brush = GetStockObject(BLACK_BRUSH);
                     let _ = FillRect(hdc, &rc, HBRUSH(brush.0));
+                    paint_fence_preview(hdc, rc);
                 }
                 let _ = EndPaint(hwnd, &ps);
             }

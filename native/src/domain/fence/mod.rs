@@ -168,8 +168,8 @@ fn scan_desktop() -> Result<Vec<index::ScannedItem>, String> {
     Ok(scan_desktop_checked()?.0)
 }
 
-/// 真相源是「真桌面」（INV-1），全程只读。
-fn collect_fences() -> Result<Vec<FenceDto>, String> {
+/// 真相源是「真桌面」（INV-1），全程只读。不隐藏桌面图标。
+pub fn collect_fences() -> Result<Vec<FenceDto>, String> {
     let items = scan_desktop()?;
 
     // 图标不在这里抽 —— 每缺一个就是一次 PowerShell，会把首屏卡死（见 refresh_icons_once）。
