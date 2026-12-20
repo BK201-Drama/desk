@@ -1,0 +1,201 @@
+//! Wallpaper crop → blur → saturate → optional tint. Recompute only after invalidate.
+
+use crate::store::Theme;
+use image::{imageops, Rgba, RgbaImage};
+
+pub const DAY_BLUR: f32 = 24.0;
+pub const NIGHT_BLUR: f32 = 28.0;
+pub const DAY_SAT: f32 = 1.35;
+pub const NIGHT_SAT: f32 = 1.55;
+pub const DAY_TINT_ALPHA: f32 = 0.20;
+pub const NIGHT_TINT_ALPHA: f32 = 0.12;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GlassParams {
+    pub theme: Theme,
+    pub tint: bool,
+    pub tint_rgb: (u8, u8, u8),
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Prepared {
+    pub blur_px: f32,
+    pub sat: f32,
+    pub tint_alpha: f32,
+    pub pixels: RgbaImage,
+}
+
+pub struct Glass {
+    source: RgbaImage,
+    generation: u64,
+    last_gen: Option<u64>,
+    last_params: Option<GlassParams>,
+    last: Option<Prepared>,
+    blur_count: u32,
+}
+
+impl Glass {
+    pub fn from_image(source: RgbaImage) -> Self {
+        Self {
+            source,
+            generation: 1,
+            last_gen: None,
+            last_params: None,
+            last: None,
+            blur_count: 0,
+        }
+    }
+
+    pub fn invalidate(&mut self) {
+        self.generation = self.generation.saturating_add(1);
+    }
+
+    pub fn blur_count(&self) -> u32 {
+        self.blur_count
+    }
+
+    pub fn ensure(&mut self, params: GlassParams) -> &Prepared {
+        if self.last.is_some()
+            && self.last_gen == Some(self.generation)
+            && self.last_params.as_ref() == Some(&params)
+        {
+            return self.last.as_ref().unwrap();
+        }
+        let prepared = prepare(&self.source, &params);
+        self.blur_count += 1;
+        self.last_gen = Some(self.generation);
+        self.last_params = Some(params);
+        self.last = Some(prepared);
+        self.last.as_ref().unwrap()
+    }
+}
+
+pub fn params_for(theme: Theme, tint: bool) -> (f32, f32, f32) {
+    match theme {
+        Theme::Day => (
+            DAY_BLUR,
+            DAY_SAT,
+            if tint { DAY_TINT_ALPHA } else { 0.0 },
+        ),
+        Theme::Night => (
+            NIGHT_BLUR,
+            NIGHT_SAT,
+            if tint { NIGHT_TINT_ALPHA } else { 0.0 },
+        ),
+    }
+}
+
+fn prepare(source: &RgbaImage, params: &GlassParams) -> Prepared {
+    let (blur_px, sat, tint_alpha) = params_for(params.theme, params.tint);
+    let w = params.width.max(1);
+    let h = params.height.max(1);
+    let cropped = imageops::resize(source, w, h, imageops::FilterType::Triangle);
+    let mut pixels = imageops::blur(&cropped, blur_px / 4.0);
+    saturate(&mut pixels, sat);
+    if tint_alpha > 0.0 {
+        overlay_tint(&mut pixels, params.tint_rgb, tint_alpha);
+    }
+    Prepared {
+        blur_px,
+        sat,
+        tint_alpha,
+        pixels,
+    }
+}
+
+fn saturate(img: &mut RgbaImage, sat: f32) {
+    for p in img.pixels_mut() {
+        let r = p.0[0] as f32 / 255.0;
+        let g = p.0[1] as f32 / 255.0;
+        let b = p.0[2] as f32 / 255.0;
+        let gray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let nr = (gray + (r - gray) * sat).clamp(0.0, 1.0);
+        let ng = (gray + (g - gray) * sat).clamp(0.0, 1.0);
+        let nb = (gray + (b - gray) * sat).clamp(0.0, 1.0);
+        p.0[0] = (nr * 255.0).round() as u8;
+        p.0[1] = (ng * 255.0).round() as u8;
+        p.0[2] = (nb * 255.0).round() as u8;
+    }
+}
+
+fn overlay_tint(img: &mut RgbaImage, rgb: (u8, u8, u8), alpha: f32) {
+    for p in img.pixels_mut() {
+        p.0[0] = mix(p.0[0], rgb.0, alpha);
+        p.0[1] = mix(p.0[1], rgb.1, alpha);
+        p.0[2] = mix(p.0[2], rgb.2, alpha);
+    }
+}
+
+fn mix(base: u8, over: u8, a: f32) -> u8 {
+    ((base as f32) * (1.0 - a) + (over as f32) * a).round() as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_wall() -> RgbaImage {
+        RgbaImage::from_fn(64, 64, |x, y| {
+            Rgba([
+                (x * 4) as u8,
+                (y * 3) as u8,
+                180,
+                255,
+            ])
+        })
+    }
+
+    #[test]
+    fn day_night_radius_sat_and_tint() {
+        let mut g = Glass::from_image(fake_wall());
+        let day = g.ensure(GlassParams {
+            theme: Theme::Day,
+            tint: true,
+            tint_rgb: (20, 80, 160),
+            width: 32,
+            height: 32,
+        });
+        assert_eq!(day.blur_px, DAY_BLUR);
+        assert_eq!(day.sat, DAY_SAT);
+        assert_eq!(day.tint_alpha, DAY_TINT_ALPHA);
+
+        g.invalidate();
+        let night = g.ensure(GlassParams {
+            theme: Theme::Night,
+            tint: true,
+            tint_rgb: (20, 80, 160),
+            width: 32,
+            height: 32,
+        });
+        assert_eq!(night.blur_px, NIGHT_BLUR);
+        assert_eq!(night.sat, NIGHT_SAT);
+        assert_eq!(night.tint_alpha, NIGHT_TINT_ALPHA);
+    }
+
+    #[test]
+    fn ensure_twice_without_invalidate_does_not_reblur() {
+        let mut g = Glass::from_image(fake_wall());
+        let p = GlassParams {
+            theme: Theme::Day,
+            tint: false,
+            tint_rgb: (0, 0, 0),
+            width: 24,
+            height: 24,
+        };
+        g.ensure(p.clone());
+        let n = g.blur_count();
+        g.ensure(p);
+        assert_eq!(g.blur_count(), n);
+        g.invalidate();
+        g.ensure(GlassParams {
+            theme: Theme::Day,
+            tint: false,
+            tint_rgb: (0, 0, 0),
+            width: 24,
+            height: 24,
+        });
+        assert_eq!(g.blur_count(), n + 1);
+    }
+}

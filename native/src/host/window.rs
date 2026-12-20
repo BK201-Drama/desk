@@ -113,6 +113,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             unsafe { PostQuitMessage(0) };
             LRESULT(0)
         }
+        windows::Win32::UI::WindowsAndMessaging::WM_SETTINGCHANGE
+        | windows::Win32::UI::WindowsAndMessaging::WM_DISPLAYCHANGE
+        | windows::Win32::UI::WindowsAndMessaging::WM_MOVE => {
+            DIRTY.store(true, Ordering::SeqCst);
+            unsafe {
+                let _ = windows::Win32::Graphics::Gdi::InvalidateRect(hwnd, None, false);
+            }
+            LRESULT(0)
+        }
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
     }
 }
