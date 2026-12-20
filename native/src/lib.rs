@@ -6,6 +6,7 @@
 #![allow(dead_code)]
 
 pub mod domain;
+pub mod host;
 pub mod paths;
 pub mod store;
 
