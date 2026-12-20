@@ -1,7 +1,10 @@
 pub mod budget;
+pub mod bus;
 pub mod clock;
 pub mod mutex;
+pub mod notify;
 pub mod tick;
+pub mod tray;
 pub mod wait;
 pub mod window;
 pub mod zorder;

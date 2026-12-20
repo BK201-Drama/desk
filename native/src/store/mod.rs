@@ -1,6 +1,7 @@
 //! Authoritative `state.json`. Domain must not import this module.
 
 mod cache;
+pub mod layout;
 mod migrate;
 pub mod refresh;
 
@@ -162,6 +163,20 @@ impl Default for State {
             recent: Recent::default(),
             plugin: BTreeMap::new(),
         }
+    }
+}
+
+pub struct StoreHandle<'a> {
+    pub(crate) store: &'a mut Store,
+}
+
+impl StoreHandle<'_> {
+    pub fn get(&self) -> &State {
+        self.store.get()
+    }
+
+    pub fn patch<F: FnOnce(&mut State)>(&mut self, f: F) {
+        self.store.patch(f);
     }
 }
 

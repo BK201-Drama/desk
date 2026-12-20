@@ -5,10 +5,12 @@
 //! so domain compile stays the gate, not “who called fence_list yet”.
 #![allow(dead_code)]
 
+pub mod app;
 pub mod domain;
 pub mod glass;
 pub mod host;
 pub mod paths;
+pub mod plugin;
 pub mod store;
 
 pub(crate) mod compat;
