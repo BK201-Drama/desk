@@ -1,0 +1,83 @@
+{
+  "source": "live desk.exe + src/app/settings + src/host/schemeLogic.ts + spec §4/§5",
+  "not": "pixel gold / PNG dump",
+  "catalog": [
+    { "id": "clock", "slot": "left", "wants_clock": true },
+    { "id": "cmdk", "slot": "overlay", "disable": false },
+    { "id": "desk-tidy", "slot": "left" },
+    { "id": "event-tape", "slot": "overlay" },
+    { "id": "fence", "slot": "right" },
+    { "id": "github", "slot": "left", "wants_clock": true },
+    { "id": "hello", "slot": "left" },
+    { "id": "leetcode-daily", "slot": "left" },
+    { "id": "multica", "slot": "left" },
+    { "id": "ops-hud", "slot": "overlay" },
+    { "id": "qq-music", "slot": "left" },
+    { "id": "remind", "slot": "left" },
+    { "id": "stock", "slot": "left" },
+    { "id": "sys-res", "slot": "left" },
+    { "id": "token-capsule", "slot": "left" },
+    { "id": "weather-brief", "slot": "left" }
+  ],
+  "paint_order": [
+    "github",
+    "token-capsule",
+    "multica",
+    "remind",
+    "leetcode-daily",
+    "stock",
+    "fence",
+    "qq-music",
+    "clock",
+    "sys-res",
+    "weather-brief",
+    "desk-tidy",
+    "ops-hud",
+    "event-tape",
+    "hello"
+  ],
+  "overlays": ["cmdk", "settings", "fence-menu", "remind-add", "fence-search"],
+  "hotkeys": [
+    { "id": "cmdk", "keys": ["Ctrl+Shift+K", "Win+Shift+K"] },
+    { "id": "edit", "keys": ["Win+Shift+D"] }
+  ],
+  "settings": {
+    "title": "设置",
+    "close": "关闭",
+    "escape": true,
+    "entry": ["cmdk:设置"],
+    "in_disabled_list": false,
+    "host_prefs": ["theme", "tint", "autostart", "refresh.clockMs", "refresh.data"],
+    "nav": [
+      {
+        "pluginId": "github",
+        "title": "GitHub",
+        "fields": [
+          { "id": "token", "type": "secret", "label": "Personal Access Token" }
+        ]
+      },
+      {
+        "pluginId": "stock",
+        "title": "股票",
+        "fields": [
+          { "id": "code1", "type": "string", "label": "股票代码 1" },
+          { "id": "code2", "type": "string", "label": "股票代码 2" },
+          { "id": "code3", "type": "string", "label": "股票代码 3" }
+        ]
+      },
+      {
+        "pluginId": "weather-brief",
+        "title": "天气",
+        "fields": [{ "id": "city", "type": "string", "label": "城市" }]
+      },
+      {
+        "pluginId": "multica",
+        "title": "Multica",
+        "fields": [
+          { "id": "config", "type": "status", "label": "本机 Multica 配置" },
+          { "id": "token", "type": "secret", "label": "API Token" }
+        ]
+      }
+    ]
+  }
+}

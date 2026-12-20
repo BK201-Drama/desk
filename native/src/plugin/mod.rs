@@ -3,6 +3,8 @@ use crate::store::{Cache, Store, StoreHandle};
 use serde_json::Value;
 
 pub mod catalog;
+pub mod contract;
+pub mod settings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {

@@ -23,6 +23,7 @@ impl App {
         for p in catalog() {
             app.inject_plugin(p);
         }
+        app.inject_plugin(Box::new(crate::plugin::settings::SettingsPlugin));
         let _ = SystemClock;
         Ok((app, store, cache))
     }
@@ -63,11 +64,19 @@ mod tests {
     fn compose_injects_all_catalog_ids_including_disabled() {
         let dir = tempdir().unwrap();
         let (app, store, _cache) = App::compose(dir.path()).unwrap();
-        let mut ids = app.ids();
+        let mut ids: Vec<_> = app
+            .ids()
+            .into_iter()
+            .filter(|id| *id != "settings")
+            .collect();
         ids.sort_unstable();
         let mut expected = CATALOG_IDS.to_vec();
         expected.sort_unstable();
         assert_eq!(ids, expected);
+        assert!(
+            app.ids().iter().any(|id| *id == "settings"),
+            "settings overlay must be injected and not in bundled catalog"
+        );
         for id in CATALOG_IDS {
             if *id == "cmdk" {
                 continue;
@@ -84,7 +93,7 @@ mod tests {
                 .any(|d| d == "clock" || d == "hello"),
             "coder preset disables some plugins, but they must still be injected"
         );
-        assert_eq!(app.inject_count() as usize, CATALOG_IDS.len());
+        assert_eq!(app.inject_count() as usize, CATALOG_IDS.len() + 1);
     }
 
     #[test]
@@ -94,7 +103,7 @@ mod tests {
         let n = app.inject_count();
         store.patch(|s| s.layout.disabled.clear());
         assert_eq!(app.inject_count(), n);
-        assert_eq!(app.ids().len(), CATALOG_IDS.len());
+        assert_eq!(app.ids().len(), CATALOG_IDS.len() + 1);
     }
 
     #[test]

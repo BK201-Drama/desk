@@ -68,6 +68,8 @@ pub enum Action {
     ConfirmRestore,
     RestoreDesktop,
     CloseOverlay,
+    OpenSettings,
+    SettingsTab(usize),
 }
 
 #[derive(Clone)]
@@ -104,6 +106,7 @@ pub enum Overlay {
     Menu { x: i32, y: i32, path: String, id: String },
     FenceSearch { query: String, selected: usize },
     ConfirmRestore,
+    Settings { tab: usize, draft: String },
 }
 
 impl Default for Overlay {
@@ -1133,6 +1136,7 @@ impl Board {
 
     pub fn cmdk_commands(&self, live: &Live) -> Vec<(String, Action)> {
         let mut out = Vec::new();
+        out.push(("设置".into(), Action::OpenSettings));
         out.push((
             "添加待办".into(),
             Action::AddRemind,
@@ -1169,6 +1173,141 @@ impl Board {
             }
         }
         out
+    }
+
+    fn paint_settings(
+        &mut self,
+        img: &mut RgbaImage,
+        css_w: i32,
+        css_h: i32,
+        tab: usize,
+        draft: &str,
+    ) {
+        let contract = crate::plugin::contract::load();
+        fill_rect(img, 0, 0, css_w, css_h, [14, 18, 24, 102]);
+        let pw = (css_w as f32 * 0.92).min(438.0).round() as i32;
+        let ph = (css_h as f32 * 0.78).min(520.0).round() as i32;
+        let px = (css_w - pw) / 2;
+        let py = (css_h as f32 * 0.10).round() as i32;
+        fill_round_rect(img, px, py, pw, ph, 10, [248, 250, 252, 245]);
+        stroke_round_rect(img, px, py, pw, ph, 10, [26, 35, 50, 41]);
+        text(
+            img,
+            px + 14,
+            py + 10,
+            80,
+            18,
+            &contract.settings.title,
+            INK,
+            13,
+            true,
+        );
+        fill_round_rect(img, px + pw - 58, py + 8, 46, 20, 6, [255, 255, 255, 0]);
+        stroke_round_rect(img, px + pw - 58, py + 8, 46, 20, 6, [26, 35, 50, 38]);
+        text(
+            img,
+            px + pw - 58,
+            py + 10,
+            46,
+            16,
+            &contract.settings.close,
+            INK_SOFT,
+            11,
+            true,
+        );
+        self.hits.push(Hit {
+            x: px + pw - 58,
+            y: py + 8,
+            w: 46,
+            h: 20,
+            action: Action::CloseOverlay,
+        });
+        fill_rect(img, px, py + 36, pw, 1, [26, 35, 50, 26]);
+
+        let nav_w = 104;
+        let mut items: Vec<(String, String)> = vec![("desk".into(), "看板".into())];
+        for n in &contract.settings.nav {
+            items.push((n.plugin_id.clone(), n.title.clone()));
+        }
+        let tab = tab.min(items.len().saturating_sub(1));
+        let mut ny = py + 44;
+        for (i, (_id, title)) in items.iter().enumerate() {
+            if i == tab {
+                fill_round_rect(img, px + 8, ny, nav_w - 12, 22, 6, [45, 106, 79, 36]);
+            }
+            text(img, px + 14, ny + 4, nav_w - 20, 16, title, INK, 11, false);
+            self.hits.push(Hit {
+                x: px + 8,
+                y: ny,
+                w: nav_w - 12,
+                h: 22,
+                action: Action::SettingsTab(i),
+            });
+            ny += 26;
+        }
+        fill_rect(img, px + nav_w, py + 36, 1, ph - 36, [26, 35, 50, 26]);
+
+        let mx = px + nav_w + 14;
+        let mw = pw - nav_w - 28;
+        let my = py + 48;
+        text(img, mx, my, mw, 18, &items[tab].1, INK, 12, true);
+        let mut fy = my + 28;
+        if items[tab].0 == "desk" {
+            let theme = match self.theme {
+                Theme::Night => "夜间",
+                Theme::Day => "日间",
+            };
+            text(img, mx, fy, mw, 16, &format!("主题  {theme}"), INK, 11, false);
+            fy += 20;
+            text(
+                img,
+                mx,
+                fy,
+                mw,
+                16,
+                &format!("壁纸着色  {}", if self.tint { "开" } else { "关" }),
+                INK,
+                11,
+                false,
+            );
+            fy += 20;
+            text(img, mx, fy, mw, 16, "开机自启  开", INK, 11, false);
+            fy += 20;
+            text(img, mx, fy, mw, 16, "刷新间隔  见 state.refresh", INK_SOFT, 10, false);
+        } else if let Some(nav) = contract
+            .settings
+            .nav
+            .iter()
+            .find(|n| n.plugin_id == items[tab].0)
+        {
+            for field in &nav.fields {
+                text(img, mx, fy, mw, 16, &field.label, INK, 11, true);
+                fy += 18;
+                match field.kind.as_str() {
+                    "secret" => {
+                        fill_round_rect(img, mx, fy, mw, 24, 6, [255, 255, 255, 220]);
+                        stroke_round_rect(img, mx, fy, mw, 24, 6, [26, 35, 50, 31]);
+                        let shown = if draft.is_empty() {
+                            "已配置则不回显明文"
+                        } else {
+                            "••••••••"
+                        };
+                        text(img, mx + 8, fy + 4, mw - 16, 16, shown, INK_SOFT, 11, false);
+                        fy += 32;
+                    }
+                    "status" => {
+                        text(img, mx, fy, mw, 16, "本机检测（与现网 Hub 同一字段）", INK_SOFT, 10, false);
+                        fy += 22;
+                    }
+                    _ => {
+                        fill_round_rect(img, mx, fy, mw, 24, 6, [255, 255, 255, 220]);
+                        stroke_round_rect(img, mx, fy, mw, 24, 6, [26, 35, 50, 31]);
+                        fy += 32;
+                    }
+                }
+            }
+        }
+        let _ = css_h;
     }
 
     fn paint_overlay(&mut self, img: &mut RgbaImage, live: &Live, css_w: i32, css_h: i32) {
@@ -1254,6 +1393,9 @@ impl Board {
                 });
             }
             Overlay::FenceSearch { .. } | Overlay::ConfirmRestore => {}
+            Overlay::Settings { tab, draft } => {
+                self.paint_settings(img, css_w, css_h, tab, &draft);
+            }
         }
     }
 
@@ -1334,6 +1476,20 @@ impl Board {
                 let _ = crate::domain::qqmusic::qqmusic_launch();
             }
             Action::OpenCmdk => self.open_cmdk(),
+            Action::OpenSettings => {
+                self.overlay = Overlay::Settings {
+                    tab: 0,
+                    draft: String::new(),
+                };
+                zorder_keyboard(true);
+            }
+            Action::SettingsTab(tab) => {
+                if let Overlay::Settings { tab: t, draft } = &self.overlay {
+                    let draft = draft.clone();
+                    let _ = t;
+                    self.overlay = Overlay::Settings { tab, draft };
+                }
+            }
             Action::OpenSearch => {
                 self.overlay = Overlay::FenceSearch {
                     query: String::new(),
@@ -1474,6 +1630,10 @@ impl Board {
             }
             (Overlay::FenceSearch { selected, .. }, OverlayKey::Down) => {
                 *selected = selected.saturating_add(1);
+            }
+            (Overlay::Settings { draft, .. }, OverlayKey::Char(c)) => draft.push(c),
+            (Overlay::Settings { draft, .. }, OverlayKey::Backspace) => {
+                draft.pop();
             }
             _ => {}
         }
