@@ -1,5 +1,6 @@
 //! 读当前 Windows 壁纸路径并采样平均色（供左侧 wallpaper-tint 插件）。
 
+use image::RgbaImage;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -155,6 +156,23 @@ fn sample_average(path: &Path) -> Result<(u8, u8, u8), String> {
         sum_b += u64::from(p[2]);
     }
     Ok(((sum_r / n) as u8, (sum_g / n) as u8, (sum_b / n) as u8))
+}
+
+/// Full wallpaper pixels for glass crop. None if SPI/registry/transcoded all fail.
+pub fn wallpaper_rgba() -> Option<RgbaImage> {
+    for path in candidate_paths() {
+        let Ok(reader) = image::ImageReader::open(&path) else {
+            continue;
+        };
+        let Ok(reader) = reader.with_guessed_format() else {
+            continue;
+        };
+        let Ok(img) = reader.decode() else {
+            continue;
+        };
+        return Some(img.to_rgba8());
+    }
+    None
 }
 
 pub fn wallpaper_sample() -> WallpaperSampleDto {

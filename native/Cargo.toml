@@ -24,6 +24,7 @@ notify = "8"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "webp"] }
 # Cursor 用量读的是 Cursor 自己的 state.vscdb，不是 desk 的 store。desk 状态仍是 JSON。
 rusqlite = { version = "0.40.2", features = ["bundled"] }
+tokio = { version = "1", default-features = false, features = ["rt", "time", "net", "io-util"] }
 
 [dev-dependencies]
 tempfile = "3"

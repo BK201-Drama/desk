@@ -24,6 +24,7 @@ const SWP_NOREDRAW: u32 = 0x0008;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const SWP_FRAMECHANGED: u32 = 0x0020;
 const GW_HWNDNEXT: u32 = 2;
+const GW_HWNDPREV: u32 = 3;
 
 type WndEnumProc = unsafe extern "system" fn(HWND, isize) -> BOOL;
 
@@ -133,8 +134,46 @@ fn apply_noactivate(hwnd: HWND) {
     }
 }
 
+fn find_desktop() -> HWND {
+    unsafe {
+        let mut found: HWND = std::ptr::null_mut();
+        EnumWindows(enum_desktop, &mut found as *mut HWND as isize);
+        found
+    }
+}
+
+unsafe extern "system" fn enum_desktop(hwnd: HWND, lparam: isize) -> BOOL {
+    let name = class_name(hwnd);
+    if name == "WorkerW" || name == "Progman" {
+        let slot = lparam as *mut HWND;
+        if name == "WorkerW" || (*slot).is_null() {
+            *slot = hwnd;
+        }
+        if name == "WorkerW" {
+            return 0;
+        }
+    }
+    1
+}
+
 fn sink_one(hwnd: HWND) {
     unsafe {
+        let desktop = find_desktop();
+        if !desktop.is_null() {
+            let above = GetWindow(desktop, GW_HWNDPREV);
+            if !above.is_null() && above != hwnd {
+                let _ = SetWindowPos(
+                    hwnd,
+                    above,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOREDRAW,
+                );
+                return;
+            }
+        }
         let _ = SetWindowPos(
             hwnd,
             HWND_BOTTOM,

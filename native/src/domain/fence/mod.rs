@@ -196,6 +196,11 @@ fn refresh_icons_in_background() {
     std::thread::spawn(refresh_icons_once);
 }
 
+/// Native preview: fill icon PNGs without HideIcons / prune. Safe to call off the UI thread.
+pub fn prefetch_icons() {
+    refresh_icons_once();
+}
+
 pub fn fence_list() -> Result<Vec<FenceDto>, String> {
     // 冷启动主路径：**先给列表，再做重活**。隐藏桌面图标与抽图标都在后台。
     let (items, all_ok) = scan_desktop_checked()?;

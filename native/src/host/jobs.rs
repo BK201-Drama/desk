@@ -1,0 +1,118 @@
+//! Background data pulls. Each plugin has its own thread; they do not wait on each other.
+
+#![cfg(windows)]
+
+use super::board::Live;
+use super::tick::Tick;
+use super::window;
+use std::sync::{Arc, Mutex};
+
+fn block_on<T>(fut: impl std::future::Future<Output = T>) -> T {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio")
+        .block_on(fut)
+}
+
+pub fn kick_boot_fetches(live: Arc<Mutex<Live>>) {
+    spawn_github(live.clone());
+    spawn_cursor(live.clone());
+    spawn_multica(live.clone());
+    spawn_leetcode(live.clone());
+    spawn_icons(live);
+}
+
+pub fn on_tick(tick: &Tick, live: Arc<Mutex<Live>>) {
+    match tick {
+        Tick::Clock(_) => window::request_repaint(),
+        Tick::Data(id) => match id.as_str() {
+            "github" => spawn_github(live),
+            "token-capsule" => spawn_cursor(live),
+            "multica" => spawn_multica(live),
+            "leetcode-daily" => spawn_leetcode(live),
+            "remind" => spawn_remind(live),
+            "fence" => spawn_fences(live),
+            _ => {}
+        },
+        Tick::ZOrder => {}
+    }
+}
+
+fn spawn_github(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        if let Ok(snap) = block_on(crate::domain::github::github_snapshot()) {
+            if let Ok(mut g) = live.lock() {
+                g.github = Some(snap);
+            }
+            window::request_repaint();
+        }
+    });
+}
+
+fn spawn_cursor(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        if let Ok(u) = block_on(crate::domain::cursor::cursor_usage()) {
+            if let Ok(mut g) = live.lock() {
+                g.cursor = Some(u);
+            }
+            window::request_repaint();
+        }
+    });
+}
+
+fn spawn_multica(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        if let Ok(s) = block_on(crate::domain::multica::multica_snapshot()) {
+            if let Ok(mut g) = live.lock() {
+                g.multica = Some(s);
+            }
+            window::request_repaint();
+        }
+    });
+}
+
+fn spawn_leetcode(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        if let Ok(d) = block_on(crate::domain::leetcode::leetcode_daily()) {
+            if let Ok(mut g) = live.lock() {
+                g.leetcode = Some(d);
+            }
+            window::request_repaint();
+        }
+    });
+}
+
+fn spawn_remind(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        if let Ok(items) = crate::domain::remind::remind_list() {
+            if let Ok(mut g) = live.lock() {
+                g.remind = items;
+            }
+            window::request_repaint();
+        }
+    });
+}
+
+fn spawn_fences(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        if let Ok(f) = crate::domain::fence::collect_fences() {
+            if let Ok(mut g) = live.lock() {
+                g.fences = f;
+            }
+            window::request_repaint();
+        }
+    });
+}
+
+fn spawn_icons(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        crate::domain::fence::prefetch_icons();
+        if let Ok(f) = crate::domain::fence::collect_fences() {
+            if let Ok(mut g) = live.lock() {
+                g.fences = f;
+            }
+            window::request_repaint();
+        }
+    });
+}

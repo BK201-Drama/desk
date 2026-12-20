@@ -307,6 +307,10 @@ pub fn multica_set_token(token: String) -> Result<(), String> {
     }
 }
 
+pub fn multica_cached() -> Option<MulticaSnapshotDto> {
+    load_cache()
+}
+
 /// Live Multica strip snapshot; falls back to cache on error.
 pub async fn multica_snapshot() -> Result<MulticaSnapshotDto, String> {
     let cfg = match load_config() {
