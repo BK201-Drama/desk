@@ -223,6 +223,12 @@
 
   let config = structuredClone(defaultConfig);
   let callbackId = 1;
+  /** pluginId -> key -> value；设置中心 / weather / stock 共用 */
+  const pluginStorage = Object.create(null);
+  /** 默认已配置，避免打坏依赖 github_cached.login 的既有 e2e */
+  let githubTokenConfigured = true;
+  let githubTokenInFile = false;
+  let multicaTokenConfigured = true;
 
   // 给 fence-watch.spec.ts 用：**克隆**着改，改不到基线那份（暴露引用的话，一 push 就污染 style-audit 的输入）。
   window.__FENCE_FIXTURE__ = function () {
@@ -379,10 +385,18 @@
             moved: 3,
             dest: "C:\\\\Users\\\\mock\\\\Desktop\\\\整理\\\\2026-09-18",
           };
-        case "plugin_storage_get":
+        case "plugin_storage_get": {
+          const bag = pluginStorage[args.pluginId];
+          if (!bag || !(args.key in bag)) return null;
+          return bag[args.key];
+        }
+        case "plugin_storage_set": {
+          if (!pluginStorage[args.pluginId]) {
+            pluginStorage[args.pluginId] = Object.create(null);
+          }
+          pluginStorage[args.pluginId][args.key] = args.value;
           return null;
-        case "plugin_storage_set":
-          return null;
+        }
         case "plugin_get_config":
           return config;
         case "plugin_list_user":
@@ -527,8 +541,8 @@
           };
         case "github_cached":
           return {
-            login: "mock",
-            name: "Mock",
+            login: githubTokenConfigured ? "mock" : "",
+            name: githubTokenConfigured ? "Mock" : "",
             bio: "",
             avatar_url: "",
             streak: 0,
@@ -540,6 +554,44 @@
             cached: true,
             error: null,
           };
+        case "github_set_token": {
+          const token = String(args.token || "").trim();
+          if (!token) throw new Error("empty token");
+          githubTokenConfigured = true;
+          githubTokenInFile = true;
+          return null;
+        }
+        case "github_token_status":
+          return {
+            configured: githubTokenConfigured,
+            source: githubTokenInFile
+              ? "file"
+              : githubTokenConfigured
+                ? "gh"
+                : null,
+            in_settings_file: githubTokenInFile,
+          };
+        case "github_adopt_current_token":
+          githubTokenConfigured = true;
+          githubTokenInFile = true;
+          return {
+            configured: true,
+            source: "file",
+            in_settings_file: true,
+          };
+        case "multica_config_status":
+          return {
+            ok: true,
+            text: "已找到 ~/.multica/config.json（mock）。token 已配置。",
+          };
+        case "multica_token_status":
+          return { configured: multicaTokenConfigured };
+        case "multica_set_token": {
+          const token = String(args.token || "").trim();
+          if (!token) throw new Error("empty token");
+          multicaTokenConfigured = true;
+          return null;
+        }
         case "multica_snapshot":
           return {
             app_url: "http://localhost:18473",

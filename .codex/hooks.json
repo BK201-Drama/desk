@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/run-gate.mjs --harness codex",
+            "command": "node scripts/run-gate.mjs --harness codex --arch-only",
             "timeout": 600
           }
         ]

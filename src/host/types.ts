@@ -6,6 +6,7 @@ export type PluginPermission =
   | "github.read"
   | "github.write"
   | "multica.read"
+  | "multica.write"
   | "remind.read"
   | "remind.write"
   | "fence.read"

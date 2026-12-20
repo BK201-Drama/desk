@@ -25,12 +25,14 @@ pub struct MulticaSnapshotDto {
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct MulticaConfig {
     server_url: String,
     app_url: String,
     workspace_id: String,
     token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_concurrent_tasks: Option<u32>,
 }
 
 fn home_multica_dir() -> Result<PathBuf, String> {
@@ -38,10 +40,23 @@ fn home_multica_dir() -> Result<PathBuf, String> {
     Ok(home.join(".multica"))
 }
 
+fn config_path() -> Result<PathBuf, String> {
+    Ok(home_multica_dir()?.join("config.json"))
+}
+
 fn load_config() -> Result<MulticaConfig, String> {
-    let path = home_multica_dir()?.join("config.json");
+    let path = config_path()?;
     let raw = fs::read_to_string(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
     serde_json::from_str(&raw).map_err(|e| format!("parse multica config: {e}"))
+}
+
+fn save_config(cfg: &MulticaConfig) -> Result<(), String> {
+    let path = config_path()?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("mkdir {}: {e}", parent.display()))?;
+    }
+    let s = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    fs::write(&path, s).map_err(|e| format!("write {}: {e}", path.display()))
 }
 
 fn cache_path() -> Result<PathBuf, String> {
@@ -214,6 +229,86 @@ pub fn multica_app_url() -> Result<String, String> {
         return Err("multica config missing app_url".into());
     }
     Ok(cfg.app_url)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MulticaConfigStatusDto {
+    pub ok: bool,
+    pub text: String,
+}
+
+/// 设置中心探测：是否读得到 `~/.multica/config.json`。
+#[tauri::command]
+pub fn multica_config_status() -> MulticaConfigStatusDto {
+    match load_config() {
+        Ok(cfg) => {
+            let online = daemon_online();
+            let runtime = if online {
+                "daemon 在线"
+            } else {
+                "daemon 未运行（面板仍可能读缓存）"
+            };
+            let workspace = if cfg.workspace_id.is_empty() {
+                "未填".to_string()
+            } else {
+                cfg.workspace_id.clone()
+            };
+            let has_token = !cfg.token.trim().is_empty();
+            MulticaConfigStatusDto {
+                ok: true,
+                text: format!(
+                    "已找到 ~/.multica/config.json（workspace {workspace}；token {}）。{runtime}。可在下方改 token，写入仍落在 Multica 配置文件。",
+                    if has_token { "已配置" } else { "未配置" }
+                ),
+            }
+        }
+        Err(e) => MulticaConfigStatusDto {
+            ok: false,
+            text: format!(
+                "未检测到 Multica 配置（{e}）。请先安装并登录 Multica，或在下方粘贴 token（会创建 ~/.multica/config.json）。"
+            ),
+        },
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct MulticaTokenStatusDto {
+    pub configured: bool,
+}
+
+#[tauri::command]
+pub fn multica_token_status() -> MulticaTokenStatusDto {
+    MulticaTokenStatusDto {
+        configured: load_config()
+            .ok()
+            .map(|c| !c.token.trim().is_empty())
+            .unwrap_or(false),
+    }
+}
+
+/// 写入 / 更新 `~/.multica/config.json` 的 token（其它字段尽量保留）。
+#[tauri::command]
+pub fn multica_set_token(token: String) -> Result<(), String> {
+    let token = token.trim().to_string();
+    if token.is_empty() {
+        return Err("empty token".into());
+    }
+    match load_config() {
+        Ok(mut cfg) => {
+            cfg.token = token;
+            save_config(&cfg)
+        }
+        Err(_) => {
+            let cfg = MulticaConfig {
+                server_url: "http://localhost:19531".into(),
+                app_url: "http://localhost:18473".into(),
+                workspace_id: String::new(),
+                token,
+                max_concurrent_tasks: None,
+            };
+            save_config(&cfg)
+        }
+    }
 }
 
 /// Live Multica strip snapshot; falls back to cache on error.

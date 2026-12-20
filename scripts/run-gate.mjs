@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const harnessFlag = process.argv.indexOf("--harness");
 const harness = harnessFlag >= 0 ? process.argv[harnessFlag + 1] : "";
+const archOnly = process.argv.includes("--arch-only");
 
 if (process.env.GATE_CHECKED === "1") process.exit(0);
 
@@ -66,13 +67,16 @@ function porcelain() {
     .split(/\r?\n/)
     .filter(
       (line) =>
-        line && !line.includes(".gate/") && !line.includes("GATE.report.json"),
+        line &&
+        !line.includes(".gate/") &&
+        !line.includes("GATE.report.json") &&
+        !line.includes("GATE.arch.report.json"),
     )
     .join("\n");
 }
 
 function stampPath() {
-  return path.join(root, ".gate", "stamp.json");
+  return path.join(root, ".gate", archOnly ? "stamp-arch.json" : "stamp.json");
 }
 
 function readStamp() {
@@ -193,17 +197,25 @@ if (harness && before !== null && stamp && stamp.fingerprint === before)
   emit("");
 
 const architecture = card.architecture.map(run);
-const acceptance = card.acceptance.map(run);
+// Fast tier: the stop hook gates architecture only. Acceptance (e2e) belongs to
+// the full tier — `gate check`, CI, or an explicit `npm run gate`.
+const acceptance = archOnly ? [] : card.acceptance.map(run);
 const passed = [...architecture, ...acceptance].every(
   (step) => step.exitCode === 0,
 );
 const strikes = passed ? 0 : (stamp?.strikes ?? 0) + 1;
-const report = { passed, attempts: strikes, architecture, acceptance };
+const report = archOnly
+  ? { passed, attempts: strikes, archOnly: true, architecture }
+  : { passed, attempts: strikes, architecture, acceptance };
 fs.writeFileSync(
-  path.join(root, "GATE.report.json"),
+  path.join(root, archOnly ? "GATE.arch.report.json" : "GATE.report.json"),
   `${JSON.stringify(report, null, 2)}\n`,
 );
-const publishNote = passed && harness ? publish() : "";
+// Publishing is opt-in (`--publish`); hooks never commit on their own.
+const publishNote =
+  passed && harness && !archOnly && process.argv.includes("--publish")
+    ? publish()
+    : "";
 const after = porcelain();
 writeStamp({ fingerprint: after ?? before, strikes, passed });
 

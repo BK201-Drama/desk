@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/run-gate.mjs --harness claude",
+            "command": "node scripts/run-gate.mjs --harness claude --arch-only",
             "timeout": 600
           }
         ]

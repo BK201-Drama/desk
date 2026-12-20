@@ -15,9 +15,19 @@ import type {
  * 值是 `CommandName`（build.rs 生成）：写**错**名字是 `tsc` 错误。⚠️ 但表是手写的，
  * **漏**一条只有运行时才炸（`permission denied`，`tsc` 与单测都看不见）。 */
 const PERM_COMMANDS: Record<PluginPermission, CommandName[]> = {
-  "github.read": ["github_snapshot", "github_cached"],
-  "github.write": ["github_set_token"],
-  "multica.read": ["multica_snapshot", "multica_app_url"],
+  "github.read": [
+    "github_snapshot",
+    "github_cached",
+    "github_token_status",
+  ],
+  "github.write": ["github_set_token", "github_adopt_current_token"],
+  "multica.read": [
+    "multica_snapshot",
+    "multica_app_url",
+    "multica_config_status",
+    "multica_token_status",
+  ],
+  "multica.write": ["multica_set_token"],
   "remind.read": ["remind_list"],
   "remind.write": ["remind_add", "remind_toggle", "remind_remove"],
   "fence.read": ["fence_list", "fence_status", "fence_icons_visible"],

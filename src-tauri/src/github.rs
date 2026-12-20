@@ -537,6 +537,71 @@ pub fn github_set_token(token: String) -> Result<(), String> {
     fs::write(p, s).map_err(|e| e.to_string())
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct GithubTokenStatusDto {
+    pub configured: bool,
+    /// `file` | `env` | `gh` | null
+    pub source: Option<String>,
+    /// 是否已写入 desk 的 github.json（设置中心口径）
+    pub in_settings_file: bool,
+}
+
+fn token_source_label() -> GithubTokenStatusDto {
+    let file_token = load_config()
+        .token
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty());
+    if file_token.is_some() {
+        return GithubTokenStatusDto {
+            configured: true,
+            source: Some("file".into()),
+            in_settings_file: true,
+        };
+    }
+    for key in ["GITHUB_TOKEN", "GH_TOKEN"] {
+        if let Ok(t) = std::env::var(key) {
+            if !t.trim().is_empty() {
+                return GithubTokenStatusDto {
+                    configured: true,
+                    source: Some("env".into()),
+                    in_settings_file: false,
+                };
+            }
+        }
+    }
+    let output = crate::proc::command("gh").args(["auth", "token"]).output();
+    if let Ok(o) = output {
+        if o.status.success() {
+            let t = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if !t.is_empty() {
+                return GithubTokenStatusDto {
+                    configured: true,
+                    source: Some("gh".into()),
+                    in_settings_file: false,
+                };
+            }
+        }
+    }
+    GithubTokenStatusDto {
+        configured: false,
+        source: None,
+        in_settings_file: false,
+    }
+}
+
+#[tauri::command]
+pub fn github_token_status() -> GithubTokenStatusDto {
+    token_source_label()
+}
+
+/// 把当前 resolve 得到的 token（gh / env / 已有文件）写入 `github.json`，收进设置口径。
+#[tauri::command]
+pub fn github_adopt_current_token() -> Result<GithubTokenStatusDto, String> {
+    let token = resolve_token()?;
+    github_set_token(token)?;
+    Ok(token_source_label())
+}
+
 /// 冷启动用：只读本地 cache，不触网、不跑 `gh auth`。
 #[tauri::command]
 pub fn github_cached() -> Option<GithubSnapshotDto> {

@@ -60,9 +60,23 @@ export function GithubPanel({ ctx }: PluginComponentProps) {
           if (profileUrl) void ctx.openUrl(profileUrl);
         },
       }),
+      ctx.registerCommand({
+        id: "open-settings",
+        title: "配置 GitHub Token",
+        group: "GitHub",
+        // 不经 DeskShellProvider：github 是 eager 面板，import app 会与 bootstrap 成环
+        run: () => ctx.emit("settings:open", { pluginId: "github" }),
+      }),
     ];
     return () => unsubs.forEach((u) => u());
   }, [ctx, refresh, profileUrl]);
+
+  useEffect(() => {
+    return ctx.on("settings:changed", (ev) => {
+      const id = (ev.detail as { pluginId?: string } | undefined)?.pluginId;
+      if (id === "github") void refresh();
+    });
+  }, [ctx, refresh]);
 
   useEffect(() => {
     if (!syncRef.current || !snap) return;
@@ -82,7 +96,7 @@ export function GithubPanel({ ctx }: PluginComponentProps) {
   const name = snap?.name || snap?.login || "…";
   const handle = snap?.login ? `@${snap.login}` : "@…";
   const bio = errorText
-    ? `GitHub 未接通：${errorText}`
+    ? `GitHub 未接通：${errorText}（命令面板 → 设置）`
     : snap?.bio || (snap ? "—" : "加载 GitHub…");
   const avatarLetter = (snap?.name || snap?.login || "?")
     .slice(0, 1)

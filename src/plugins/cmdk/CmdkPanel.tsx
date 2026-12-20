@@ -12,6 +12,7 @@ import { clampSelected, collectCommands, collectNav } from "./navLogic";
 import type { HostCommand } from "../../host/types";
 import { CmdkList } from "./CmdkList";
 import { SchemeComposer } from "./SchemeComposer";
+import { SettingsHub } from "../../app/settings/SettingsHub";
 import "../../plugins/cmdk/panel.css";
 
 export function CmdkPanel({ ctx }: PluginComponentProps) {
@@ -19,6 +20,10 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
   const bridge = shell?.bridge;
   const { config, presets, refresh } = useLayoutConfig();
   const [open, setOpenState] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPluginId, setSettingsPluginId] = useState<string | null>(
+    null,
+  );
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState(0);
   const [optimisticDisabled, setOptimisticDisabled] =
@@ -29,6 +34,7 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
   const movingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef(false);
 
   const hostEl = () =>
     shellRef.current?.closest<HTMLElement>('[data-plugin="cmdk"]') ?? null;
@@ -58,7 +64,9 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
     (next: boolean | ((was: boolean) => boolean)) => {
       setOpenState((was) => {
         const value = typeof next === "function" ? next(was) : next;
-        hostEl()?.classList.toggle("show", value);
+        openRef.current = value;
+        const show = value || settingsOpen;
+        hostEl()?.classList.toggle("show", show);
         if (value) {
           setFilter("");
           setSelected(0);
@@ -66,18 +74,46 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
           void setKeyboard(true);
           void refresh();
           window.setTimeout(() => inputRef.current?.focus(), 30);
-        } else {
+        } else if (!settingsOpen) {
           void setKeyboard(false);
         }
         return value;
       });
     },
-    [refresh, setKeyboard],
+    [refresh, setKeyboard, settingsOpen],
   );
+
+  const openSettings = useCallback(
+    (pluginId?: string) => {
+      setSettingsPluginId(pluginId ?? null);
+      setSettingsOpen(true);
+      setOpenState(false);
+      openRef.current = false;
+      hostEl()?.classList.add("show");
+      void setKeyboard(true);
+    },
+    [setKeyboard],
+  );
+
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+    setSettingsPluginId(null);
+    if (!openRef.current) {
+      hostEl()?.classList.remove("show");
+      void setKeyboard(false);
+    }
+  }, [setKeyboard]);
 
   const staticExtras = useMemo((): HostCommand[] => {
     const searching = filter.trim().length > 0;
     const extras: HostCommand[] = [
+      {
+        id: "host:open-settings",
+        title: "设置",
+        hint: "token / 股票 / 天气",
+        group: "Desk",
+        run: () => openSettings(),
+      },
       {
         id: "host:focus-fence-search",
         title: "搜索桌面图标",
@@ -96,6 +132,26 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
       },
     ];
     if (searching) {
+      extras.push(
+        {
+          id: "host:open-settings-github",
+          title: "设置 GitHub Token",
+          group: "设置",
+          run: () => openSettings("github"),
+        },
+        {
+          id: "host:open-settings-stock",
+          title: "设置股票代码",
+          group: "设置",
+          run: () => openSettings("stock"),
+        },
+        {
+          id: "host:open-settings-weather",
+          title: "设置天气城市",
+          group: "设置",
+          run: () => openSettings("weather-brief"),
+        },
+      );
       extras.push({
         id: "host:reload-plugins",
         title: "重载插件",
@@ -120,7 +176,7 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
       }
     }
     return extras;
-  }, [bridge, filter, presets, refresh, shell]);
+  }, [bridge, filter, openSettings, presets, refresh, shell]);
 
   const commands = useMemo(() => {
     const searching = filter.trim().length > 0;
@@ -255,13 +311,22 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
     }).then((u) => unsubs.push(u));
 
     shell?.registerOpenCmdk(() => setOpen(true));
+    shell?.registerOpenSettings(openSettings);
+
+    unsubs.push(
+      ctx.on("settings:open", (ev) => {
+        const id = (ev.detail as { pluginId?: string } | undefined)?.pluginId;
+        openSettings(id);
+      }),
+    );
 
     return () => {
       cancelled = true;
       for (const u of unsubs) u();
       shell?.registerOpenCmdk(null);
+      shell?.registerOpenSettings(null);
     };
-  }, [setOpen, shell]);
+  }, [ctx, openSettings, setOpen, shell]);
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
@@ -287,36 +352,49 @@ export function CmdkPanel({ ctx }: PluginComponentProps) {
 
   return (
     <div ref={shellRef} className="cmdk-root" data-testid="cmdk-root">
-      <div className="cmdk-backdrop" onClick={() => setOpen(false)} />
-      <div className="cmdk-panel" role="dialog" aria-label="命令面板">
-        <div className="cmdk-head">
-          <span className="cmdk-prompt">›</span>
-          <input
-            ref={inputRef}
-            className="cmdk-input"
-            type="text"
-            placeholder="布局 / 插件 / 搜索更多…"
-            autoComplete="off"
-            spellCheck={false}
-            value={filter}
-            data-testid="cmdk-input"
-            onChange={(e) => {
-              setFilter(e.target.value);
-              setSelected(0);
-            }}
-            onKeyDown={handleInputKeyDown}
+      <div
+        className="cmdk-backdrop"
+        onClick={() => {
+          if (settingsOpen) closeSettings();
+          else setOpen(false);
+        }}
+      />
+      {!settingsOpen ? (
+        <div className="cmdk-panel" role="dialog" aria-label="命令面板">
+          <div className="cmdk-head">
+            <span className="cmdk-prompt">›</span>
+            <input
+              ref={inputRef}
+              className="cmdk-input"
+              type="text"
+              placeholder="设置 / 布局 / 插件…"
+              autoComplete="off"
+              spellCheck={false}
+              value={filter}
+              data-testid="cmdk-input"
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setSelected(0);
+              }}
+              onKeyDown={handleInputKeyDown}
+            />
+            <kbd>esc</kbd>
+          </div>
+          <SchemeComposer hidden={filter.trim().length > 0} />
+          <CmdkList
+            items={navItems}
+            selected={safeSelected}
+            onSelect={setSelected}
+            onActivate={(idx) => void activateAt(idx)}
+            onMovePlugin={(id, dir) => void movePlugin(id, dir)}
           />
-          <kbd>esc</kbd>
         </div>
-        <SchemeComposer hidden={filter.trim().length > 0} />
-        <CmdkList
-          items={navItems}
-          selected={safeSelected}
-          onSelect={setSelected}
-          onActivate={(idx) => void activateAt(idx)}
-          onMovePlugin={(id, dir) => void movePlugin(id, dir)}
-        />
-      </div>
+      ) : null}
+      <SettingsHub
+        open={settingsOpen}
+        initialPluginId={settingsPluginId}
+        onClose={closeSettings}
+      />
     </div>
   );
 }

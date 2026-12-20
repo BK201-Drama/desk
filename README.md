@@ -28,6 +28,7 @@ Windows 桌面玻璃看板 —— 把常用信息与桌面图标收进一块常�
 - **布局预设**：程序员 / 极简 / 仅围栏 / 方案（启停 + **顺序**）
 - **日间 / 夜间**：命令面板「外观 → 夜间模式」开关；偏好记在本机，不跟随 Windows 深色模式
 - **命令面板**：全局快捷键打开；插件与夜间模式用 switch；↑↓ 调插件顺序；编辑态可拖拽左栏
+- **设置中心**：命令面板「设置」—— GitHub / Multica Token、3 个股票代码、天气城市
 
 ## 环境
 
@@ -94,17 +95,19 @@ panel.css     # 可选
 
 ## 配置与隐私
 
-敏感信息**不会**进仓库，只落在本机：
+**产品入口**：命令面板（`Ctrl+Shift+K`）→ **设置**。同事在此配置 GitHub Token、Multica Token、3 个股票代码、天气城市。GitHub 可把现有 `gh auth`/环境变量 Token「收进设置」写入 `github.json`；Multica Token 写入 `~/.multica/config.json`（与 Multica 共用）。
 
-| 文件                                 | 用途                                                 |
+敏感信息**不会**进仓库。落盘是实现细节（一般不必手改）：
+
+| 文件 / 路径                          | 用途                                                 |
 | ------------------------------------ | ---------------------------------------------------- |
 | `%LOCALAPPDATA%\desk\github.json`    | GitHub token（也可 `gh auth` / 环境变量）            |
-| `%LOCALAPPDATA%\desk\multica.json`   | Multica API token                                    |
+| `~/.multica/config.json`             | Multica 自身配置（desk 只读）                        |
 | `%LOCALAPPDATA%\desk\plugins.json`   | 布局与禁用列表                                       |
 | `%LOCALAPPDATA%\desk\fence.json`     | 围栏归属、排序与显示偏好（**只有元数据，不含文件**） |
 | `%LOCALAPPDATA%\desk\icons\`         | 图标缓存（PNG，删了会自动重抽）                      |
 | `%LOCALAPPDATA%\desk\reminders.json` | 待办                                                 |
-| `%LOCALAPPDATA%\desk\plugins\<id>\`  | 插件本地配置（如天气城市、整理脚本路径）             |
+| `%LOCALAPPDATA%\desk\plugins\<id>\`  | 插件本地配置（天气城市、股票代码等）                 |
 
 ## 围栏与系统状态
 

@@ -11,8 +11,12 @@ import type { DeskHostBridge } from "../bootstrap";
 type DeskShellValue = {
   bridge: DeskHostBridge;
   openCmdk: () => void;
+  openSettings: (pluginId?: string) => void;
   focusFenceSearch: () => void;
   registerOpenCmdk: (fn: (() => void) | null) => void;
+  registerOpenSettings: (
+    fn: ((pluginId?: string) => void) | null,
+  ) => void;
   registerFocusFenceSearch: (fn: (() => void) | null) => void;
 };
 
@@ -26,11 +30,19 @@ export function DeskShellProvider({
   children: ReactNode;
 }) {
   const openCmdkRef = useRef<(() => void) | null>(null);
+  const openSettingsRef = useRef<((pluginId?: string) => void) | null>(null);
   const focusFenceRef = useRef<(() => void) | null>(null);
 
   const registerOpenCmdk = useCallback((fn: (() => void) | null) => {
     openCmdkRef.current = fn;
   }, []);
+
+  const registerOpenSettings = useCallback(
+    (fn: ((pluginId?: string) => void) | null) => {
+      openSettingsRef.current = fn;
+    },
+    [],
+  );
 
   const registerFocusFenceSearch = useCallback((fn: (() => void) | null) => {
     focusFenceRef.current = fn;
@@ -40,11 +52,13 @@ export function DeskShellProvider({
     () => ({
       bridge,
       openCmdk: () => openCmdkRef.current?.(),
+      openSettings: (pluginId?: string) => openSettingsRef.current?.(pluginId),
       focusFenceSearch: () => focusFenceRef.current?.(),
       registerOpenCmdk,
+      registerOpenSettings,
       registerFocusFenceSearch,
     }),
-    [bridge, registerOpenCmdk, registerFocusFenceSearch],
+    [bridge, registerOpenCmdk, registerOpenSettings, registerFocusFenceSearch],
   );
 
   return (

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { PluginComponentProps } from "../../host/types";
 import { isTextField } from "../../host/util";
 import { useKeyboardInput } from "../../lib/useKeyboardInput";
+import {
+  DEFAULT_CITY,
+  WEATHER_CONFIG_KEY,
+  saveWeatherCity,
+} from "./settings";
 import "./panel.css";
-
-const STORAGE_KEY = "config";
-const DEFAULT_CITY = "Shanghai";
 
 type Config = { city: string };
 
@@ -78,7 +80,7 @@ function WeatherBriefPanel({ ctx }: PluginComponentProps) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const stored = await ctx.storage.get<Config>(STORAGE_KEY);
+    const stored = await ctx.storage.get<Config>(WEATHER_CONFIG_KEY);
     const city = stored?.city?.trim() || DEFAULT_CITY;
     setCfg({ city });
     setDraft(city);
@@ -99,6 +101,13 @@ function WeatherBriefPanel({ ctx }: PluginComponentProps) {
   }, [load]);
 
   useEffect(() => {
+    return ctx.on("settings:changed", (ev) => {
+      const id = (ev.detail as { pluginId?: string } | undefined)?.pluginId;
+      if (id === "weather-brief") void load();
+    });
+  }, [ctx, load]);
+
+  useEffect(() => {
     return ctx.registerCommand({
       id: "refresh",
       title: "刷新天气",
@@ -109,7 +118,7 @@ function WeatherBriefPanel({ ctx }: PluginComponentProps) {
 
   const saveCity = async () => {
     const city = draft.trim() || DEFAULT_CITY;
-    await ctx.storage.set(STORAGE_KEY, { city });
+    await saveWeatherCity(city);
     setCfg({ city });
     setEditing(false);
     void setKeyboard(false);

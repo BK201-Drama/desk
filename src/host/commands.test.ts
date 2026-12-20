@@ -50,8 +50,6 @@ const KNOWN_UNMOCKED: Record<string, string> = {
   qqmusic_prev: "useQqMusic.ts 上一首",
   set_click_through:
     "只在 api.ts 的白名单里；全仓无调用点（Rust 侧自己 set_ignore_cursor_events）",
-  github_set_token:
-    "只在 api.ts 的白名单里；全仓无调用点（token 不由前端写入）",
   fence_status: "只在 api.ts 的白名单里；全仓无调用点",
   plugin_save_custom: "只在 api.ts 的白名单里；全仓无调用点",
   qqmusic_ensure_running: "只在 api.ts 的白名单里；全仓无调用点",
