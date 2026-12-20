@@ -7,5 +7,6 @@
 
 pub mod domain;
 pub mod paths;
+pub mod store;
 
 pub(crate) mod compat;
