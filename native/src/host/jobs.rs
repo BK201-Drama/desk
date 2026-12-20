@@ -20,7 +20,8 @@ pub fn kick_boot_fetches(live: Arc<Mutex<Live>>) {
     spawn_cursor(live.clone());
     spawn_multica(live.clone());
     spawn_leetcode(live.clone());
-    spawn_icons(live);
+    spawn_icons(live.clone());
+    kick_fence_watch(live);
 }
 
 pub fn on_tick(tick: &Tick, live: Arc<Mutex<Live>>) {
@@ -39,11 +40,40 @@ pub fn on_tick(tick: &Tick, live: Arc<Mutex<Live>>) {
     }
 }
 
+pub fn kick_fence_watch(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        let mut last = String::new();
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            let Ok(f) = crate::domain::fence::collect_fences() else {
+                continue;
+            };
+            let fp: String = f
+                .iter()
+                .flat_map(|x| {
+                    std::iter::once(x.name.clone()).chain(x.items.iter().map(|i| i.id.clone()))
+                })
+                .collect();
+            if fp != last {
+                last = fp;
+                if let Ok(mut g) = live.lock() {
+                    g.fences = f;
+                }
+                window::request_repaint();
+            }
+        }
+    });
+}
+
 fn spawn_github(live: Arc<Mutex<Live>>) {
     std::thread::spawn(move || {
         if let Ok(snap) = block_on(crate::domain::github::github_snapshot()) {
+            if !snap.avatar_url.is_empty() {
+                crate::host::board::fetch_avatar(&snap.avatar_url);
+            }
             if let Ok(mut g) = live.lock() {
                 g.github = Some(snap);
+                g.avatar = crate::host::board::load_avatar();
             }
             window::request_repaint();
         }

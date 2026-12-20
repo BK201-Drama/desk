@@ -1,6 +1,6 @@
 #![cfg(windows)]
 
-use super::board::{Action, Board, BOARD_H, BOARD_W};
+use super::board::{Board, OverlayKey, BOARD_H, BOARD_W};
 use super::draw::to_premultiplied_bgra;
 use super::zorder;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -17,8 +17,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, MsgWaitForMultipleObjects, PeekMessageW,
     PostQuitMessage, RegisterClassW, ShowWindow, SystemParametersInfoW, TranslateMessage,
     CS_HREDRAW, CS_VREDRAW, MSG, PM_REMOVE, QS_ALLINPUT, SPI_GETWORKAREA, SW_SHOWNOACTIVATE,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, UpdateLayeredWindow, WM_DESTROY, WM_LBUTTONUP,
-    WM_PAINT, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, UpdateLayeredWindow, WM_CHAR, WM_DESTROY,
+    WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_PAINT, WM_RBUTTONUP, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    RegisterHotKey, HOT_KEY_MODIFIERS, MOD_CONTROL, MOD_SHIFT, MOD_WIN, VK_BACK, VK_DOWN, VK_ESCAPE,
+    VK_K, VK_RETURN, VK_UP,
 };
 
 static DIRTY: AtomicBool = AtomicBool::new(true);
@@ -72,6 +77,7 @@ impl DeskWindow {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             zorder::hide_from_taskbar(hwnd.0 as isize);
             zorder::sink_if_needed(hwnd.0 as isize);
+            register_hotkeys(hwnd);
             DIRTY.store(false, Ordering::SeqCst);
             Ok(Self { hwnd })
         }
@@ -197,33 +203,65 @@ unsafe fn update_layered(
     ok.map_err(|e| e.to_string())
 }
 
+fn register_hotkeys(hwnd: HWND) {
+    unsafe {
+        let ctrl_shift = HOT_KEY_MODIFIERS(MOD_CONTROL.0 | MOD_SHIFT.0);
+        let win_shift = HOT_KEY_MODIFIERS(MOD_WIN.0 | MOD_SHIFT.0);
+        let _ = RegisterHotKey(hwnd, 1, ctrl_shift, VK_K.0 as u32);
+        let _ = RegisterHotKey(hwnd, 2, win_shift, VK_K.0 as u32);
+    }
+}
+
 fn handle_click(x: i32, y: i32) {
-    let action = {
-        let Ok(g) = BOARD.lock() else {
-            return;
-        };
-        g.as_ref().and_then(|b| b.hit(x, y))
-    };
-    match action {
-        Some(Action::Launch(path)) => {
-            let _ = crate::domain::fence::fence_launch(path);
-        }
-        Some(Action::OpenUrl(url)) => {
-            let _ = crate::domain::fence::fence_launch(url);
-        }
-        Some(Action::ToggleRemind(id)) => {
-            if let Ok(items) = crate::domain::remind::remind_toggle(id) {
-                if let Ok(mut g) = BOARD.lock() {
-                    if let Some(b) = g.as_mut() {
-                        if let Ok(mut live) = b.live.lock() {
-                            live.remind = items;
-                        }
-                    }
-                }
+    let cx = super::board::to_css(x);
+    let cy = super::board::to_css(y);
+    if let Ok(mut g) = BOARD.lock() {
+        if let Some(b) = g.as_mut() {
+            if let Some(action) = b.hit(cx, cy) {
+                b.run(action);
+                request_repaint();
+            } else if b.overlay_open() {
+                b.close_overlay();
                 request_repaint();
             }
         }
-        None => {}
+    }
+}
+
+fn handle_right_click(x: i32, y: i32) {
+    let cx = super::board::to_css(x);
+    let cy = super::board::to_css(y);
+    if let Ok(mut g) = BOARD.lock() {
+        if let Some(b) = g.as_mut() {
+            if let Some((path, id)) = b.hit_item(cx, cy) {
+                b.open_menu(cx, cy, path, id);
+                request_repaint();
+            }
+        }
+    }
+}
+
+fn handle_hotkey() {
+    if let Ok(mut g) = BOARD.lock() {
+        if let Some(b) = g.as_mut() {
+            if b.overlay_open() {
+                b.close_overlay();
+            } else {
+                b.open_cmdk();
+            }
+            request_repaint();
+        }
+    }
+}
+
+fn handle_overlay_key(key: OverlayKey) {
+    if let Ok(mut g) = BOARD.lock() {
+        if let Some(b) = g.as_mut() {
+            if b.overlay_open() {
+                b.overlay_key(key);
+                request_repaint();
+            }
+        }
     }
 }
 
@@ -241,6 +279,38 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             let x = (lparam.0 as u32 & 0xFFFF) as i16 as i32;
             let y = ((lparam.0 as u32 >> 16) & 0xFFFF) as i16 as i32;
             handle_click(x, y);
+            LRESULT(0)
+        }
+        WM_RBUTTONUP => {
+            let x = (lparam.0 as u32 & 0xFFFF) as i16 as i32;
+            let y = ((lparam.0 as u32 >> 16) & 0xFFFF) as i16 as i32;
+            handle_right_click(x, y);
+            LRESULT(0)
+        }
+        WM_HOTKEY => {
+            handle_hotkey();
+            LRESULT(0)
+        }
+        WM_CHAR => {
+            let ch = char::from_u32(wparam.0 as u32).unwrap_or('\0');
+            if !ch.is_control() {
+                handle_overlay_key(OverlayKey::Char(ch));
+            }
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            let vk = wparam.0 as u16;
+            if vk == VK_ESCAPE.0 {
+                handle_overlay_key(OverlayKey::Esc);
+            } else if vk == VK_RETURN.0 {
+                handle_overlay_key(OverlayKey::Enter);
+            } else if vk == VK_BACK.0 {
+                handle_overlay_key(OverlayKey::Backspace);
+            } else if vk == VK_UP.0 {
+                handle_overlay_key(OverlayKey::Up);
+            } else if vk == VK_DOWN.0 {
+                handle_overlay_key(OverlayKey::Down);
+            }
             LRESULT(0)
         }
         WM_DESTROY => {

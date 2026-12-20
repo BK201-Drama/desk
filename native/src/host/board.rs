@@ -3,8 +3,8 @@
 #![cfg(windows)]
 
 use super::draw::{
-    blit, fill_rect, fill_round_rect, overlay_rgba, punch_round_alpha, stroke_round_rect, text,
-    ACCENT, CARD, GLASS, INK, INK_SOFT, MIST, RIGHT_BG,
+    blit, blit_round, fill_rect, fill_round_rect, overlay_rgba, punch_round_alpha, stroke_round_rect,
+    text, text_mono, ACCENT, CARD, GLASS, INK, INK_SOFT, MIST, RIGHT_BG,
 };
 use crate::domain::cursor::CursorUsage;
 use crate::domain::fence::{FenceDto, FenceItemDto};
@@ -23,7 +23,17 @@ use std::sync::{Arc, Mutex};
 
 pub const BOARD_W: i32 = 780;
 pub const BOARD_H: i32 = 1030;
+/// Match `html { zoom: 1.28 }` — layout in CSS px, present scaled to the HWND.
+pub const ZOOM: f32 = 1.28;
 const RADIUS: i32 = 14;
+
+pub fn to_css(px: i32) -> i32 {
+    ((px as f32) / ZOOM).round() as i32
+}
+
+fn css_dim(window: i32) -> i32 {
+    ((window as f32) / ZOOM).round().max(1.0) as i32
+}
 
 const DAYS: [&str; 7] = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 const MONTHS: [&str; 12] = [
@@ -40,9 +50,13 @@ const CONTRIB: [[u8; 4]; 5] = [
 
 #[derive(Clone)]
 pub enum Action {
-    Launch(String),
+    Launch { path: String, id: String },
     OpenUrl(String),
     ToggleRemind(String),
+    AddRemind,
+    ToggleFence(String),
+    CmdkRow(usize),
+    Reveal(String),
 }
 
 #[derive(Clone)]
@@ -62,6 +76,22 @@ pub struct Live {
     pub remind: Vec<ReminderDto>,
     pub leetcode: Option<LeetCodeDaily>,
     pub fences: Vec<FenceDto>,
+    pub recent: Vec<String>,
+    pub avatar: Option<RgbaImage>,
+}
+
+#[derive(Clone, Debug)]
+pub enum Overlay {
+    None,
+    Cmdk { query: String, selected: usize },
+    RemindAdd { title: String },
+    Menu { x: i32, y: i32, path: String, id: String },
+}
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Overlay::None
+    }
 }
 
 pub fn load_live() -> Live {
@@ -72,7 +102,54 @@ pub fn load_live() -> Live {
         remind: crate::domain::remind::remind_list().unwrap_or_default(),
         leetcode: crate::domain::leetcode::leetcode_daily_cached(),
         fences: crate::domain::fence::collect_fences().unwrap_or_default(),
+        recent: crate::domain::recent::recent_list().unwrap_or_default(),
+        avatar: load_avatar(),
     }
+}
+
+fn avatar_cache_path() -> Option<std::path::PathBuf> {
+    crate::paths::app_data_dir()
+        .ok()
+        .map(|d| d.join("cache").join("github-avatar"))
+}
+
+pub fn load_avatar() -> Option<RgbaImage> {
+    let p = avatar_cache_path()?;
+    let raw = image::open(&p).ok()?;
+    Some(imageops::resize(
+        &raw.to_rgba8(),
+        28,
+        28,
+        imageops::FilterType::Triangle,
+    ))
+}
+
+pub fn fetch_avatar(url: &str) {
+    let Some(dest) = avatar_cache_path() else {
+        return;
+    };
+    if dest.exists() {
+        if let Ok(meta) = std::fs::metadata(&dest) {
+            if let Ok(modified) = meta.modified() {
+                if modified.elapsed().map(|d| d.as_secs() < 86_400).unwrap_or(false) {
+                    return;
+                }
+            }
+        }
+    }
+    let Some(bytes) = (|| {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .ok()?;
+        rt.block_on(async { reqwest::get(url).await.ok()?.bytes().await.ok() })
+    })() else {
+        return;
+    };
+    if let Some(parent) = dest.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&dest, &bytes);
 }
 
 pub fn load_state_readonly() -> State {
@@ -99,6 +176,7 @@ pub struct Board {
     tint: bool,
     tint_rgb: (u8, u8, u8),
     disabled: Vec<String>,
+    pub overlay: Overlay,
 }
 
 impl Board {
@@ -122,6 +200,7 @@ impl Board {
             tint: state.prefs.tint,
             tint_rgb,
             disabled: state.layout.disabled.clone(),
+            overlay: Overlay::None,
         }
     }
 
@@ -133,8 +212,10 @@ impl Board {
 
     pub fn compose(&mut self) -> RgbaImage {
         self.hits.clear();
-        let w = self.w.max(1) as u32;
-        let h = self.h.max(1) as u32;
+        let css_w = css_dim(self.w);
+        let css_h = css_dim(self.h);
+        let w = css_w.max(1) as u32;
+        let h = css_h.max(1) as u32;
         let mut img = if let Some(glass) = self.glass.as_mut() {
             let prepared = glass.ensure(GlassParams {
                 theme: self.theme,
@@ -149,16 +230,26 @@ impl Board {
         };
         overlay_rgba(&mut img, GLASS);
 
-        let left_w = ((self.w as f32) * 1.2 / 2.1).round() as i32;
-        fill_rect(&mut img, left_w, 0, self.w - left_w, self.h, RIGHT_BG);
+        let left_w = ((css_w as f32) * 1.2 / 2.1).round() as i32;
+        fill_rect(&mut img, left_w, 0, css_w - left_w, css_h, RIGHT_BG);
 
         let live = self.live.lock().ok().map(|g| g.clone()).unwrap_or_default();
         self.paint_left(&mut img, &live, left_w);
-        self.paint_fence(&mut img, &live, left_w);
+        self.paint_fence(&mut img, &live, left_w, css_w, css_h);
+        self.paint_overlay(&mut img, &live, css_w, css_h);
 
-        stroke_round_rect(&mut img, 0, 0, self.w, self.h, RADIUS, MIST);
+        stroke_round_rect(&mut img, 0, 0, css_w, css_h, RADIUS, MIST);
         punch_round_alpha(&mut img, RADIUS);
-        img
+        if css_w == self.w && css_h == self.h {
+            img
+        } else {
+            imageops::resize(
+                &img,
+                self.w.max(1) as u32,
+                self.h.max(1) as u32,
+                imageops::FilterType::Triangle,
+            )
+        }
     }
 
     fn paint_left(&mut self, img: &mut RgbaImage, live: &Live, left_w: i32) {
@@ -217,7 +308,11 @@ impl Board {
         let letter = name.chars().next().unwrap_or('?').to_uppercase().to_string();
 
         fill_round_rect(img, x, y, 28, 28, 14, ACCENT);
-        text(img, x, y + 6, 28, 16, &letter, [255, 255, 255, 255], 11, true);
+        if let Some(av) = live.avatar.as_ref() {
+            blit_round(img, av, x, y, 14);
+        } else {
+            text(img, x, y + 6, 28, 16, &letter, [255, 255, 255, 255], 11, true);
+        }
         text(img, x + 36, y, w - 90, 16, &name, INK, 12, true);
         text(img, x + 36, y + 16, w - 90, 14, &handle, INK_SOFT, 10, false);
         text(img, x + 36, y + 30, w - 90, 14, &bio, [90, 104, 120, 255], 10, false);
@@ -245,7 +340,7 @@ impl Board {
             now.day()
         );
         let cy = y + 48;
-        text(img, x, cy, 80, 28, &time, INK, 24, true);
+        text_mono(img, x, cy, 80, 28, &time, INK, 24, true);
         text(img, x, cy + 28, 80, 12, &date, INK_SOFT, 8, true);
         let year = snap.map(|s| s.year_total.to_string()).unwrap_or_else(|| "—".into());
         text(img, x, cy + 42, 80, 12, &format!("今年 {year}"), INK_SOFT, 9, false);
@@ -351,17 +446,21 @@ impl Board {
     }
 
     fn paint_multica(&mut self, img: &mut RgbaImage, live: &Live, x: i32, y: i32, w: i32) -> i32 {
-        let mut y = y;
         let snap = live.multica.as_ref();
+        let n = snap.map(|s| s.issues.len().min(4).max(1)).unwrap_or(1) as i32;
+        let box_h = 12 + 18 + 8 + n * 16 + 18;
+        fill_round_rect(img, x, y, w, box_h, 8, CARD);
+        stroke_round_rect(img, x, y, w, box_h, 8, [26, 35, 50, 20]);
+        let mut y = y + 6;
         let inbox = snap.map(|s| s.inbox.to_string()).unwrap_or_else(|| "—".into());
         let doing = snap.map(|s| s.doing.to_string()).unwrap_or_else(|| "—".into());
         let review = snap.map(|s| s.review.to_string()).unwrap_or_else(|| "—".into());
-        fill_round_rect(img, x, y, 70, 18, 9, [180, 83, 9, 31]);
-        text(img, x + 8, y + 2, 60, 14, &format!("{inbox} inbox"), [146, 64, 14, 255], 8, true);
-        fill_round_rect(img, x + 76, y, 70, 18, 9, [45, 106, 79, 31]);
-        text(img, x + 84, y + 2, 60, 14, &format!("{doing} doing"), ACCENT, 8, true);
-        fill_round_rect(img, x + 152, y, 78, 18, 9, [26, 35, 50, 15]);
-        text(img, x + 160, y + 2, 70, 14, &format!("{review} review"), INK_SOFT, 8, true);
+        fill_round_rect(img, x + 6, y, 70, 18, 9, [180, 83, 9, 31]);
+        text(img, x + 14, y + 2, 60, 14, &format!("{inbox} inbox"), [146, 64, 14, 255], 8, true);
+        fill_round_rect(img, x + 82, y, 70, 18, 9, [45, 106, 79, 31]);
+        text(img, x + 90, y + 2, 60, 14, &format!("{doing} doing"), ACCENT, 8, true);
+        fill_round_rect(img, x + 158, y, 78, 18, 9, [26, 35, 50, 15]);
+        text(img, x + 166, y + 2, 70, 14, &format!("{review} review"), INK_SOFT, 8, true);
         if let Some(s) = snap {
             if !s.app_url.is_empty() {
                 self.hits.push(Hit {
@@ -411,13 +510,20 @@ impl Board {
             Some(_) => "runtime offline",
             None => "runtime …",
         };
-        text(img, x, y, w, 12, live_s, INK_SOFT, 8, false);
-        y + 14
+        text(img, x + 6, y, w - 12, 12, live_s, INK_SOFT, 8, false);
+        y + 16
     }
 
     fn paint_remind(&mut self, img: &mut RgbaImage, live: &Live, x: i32, y: i32, w: i32) -> i32 {
-        text(img, x, y, 40, 14, "待办", INK, 10, true);
+        text(img, x, y, 40, 14, "待办", INK_SOFT, 8, true);
         text(img, x + w - 48, y, 48, 14, "+ 待办", ACCENT, 10, true);
+        self.hits.push(Hit {
+            x: x + w - 52,
+            y,
+            w: 52,
+            h: 16,
+            action: Action::AddRemind,
+        });
         let mut y = y + 18;
         if live.remind.is_empty() {
             text(img, x, y, w, 16, "暂无待办", INK_SOFT, 10, false);
@@ -483,11 +589,27 @@ impl Board {
         y + 28
     }
 
-    fn paint_fence(&mut self, img: &mut RgbaImage, live: &Live, left_w: i32) {
+    fn paint_fence(&mut self, img: &mut RgbaImage, live: &Live, left_w: i32, css_w: i32, css_h: i32) {
         let x0 = left_w + 5;
         let y0 = 4;
-        let inner_w = self.w - left_w - 10;
+        let inner_w = css_w - left_w - 10;
         let mut y = y0;
+        if !live.recent.is_empty() {
+            let recent_items: Vec<FenceItemDto> = live
+                .recent
+                .iter()
+                .filter_map(|id| {
+                    live.fences
+                        .iter()
+                        .flat_map(|f| f.items.iter())
+                        .find(|it| &it.id == id)
+                        .cloned()
+                })
+                .collect();
+            if !recent_items.is_empty() {
+                y = self.paint_fence_block(img, "最近", &recent_items, 1, false, x0, y, inner_w);
+            }
+        }
         for fence in &live.fences {
             let rows = fence_rows(&fence.name, fence.rows);
             let visible = if fence.collapsed {
@@ -515,6 +637,13 @@ impl Board {
                 8,
                 true,
             );
+            self.hits.push(Hit {
+                x: x0,
+                y,
+                w: inner_w,
+                h: 16,
+                action: Action::ToggleFence(fence.name.clone()),
+            });
             if !fence.collapsed {
                 let col_w = (inner_w - 12) / 4;
                 for (i, item) in fence.items.iter().take(visible).enumerate() {
@@ -526,10 +655,55 @@ impl Board {
                 }
             }
             y += box_h + 6;
-            if y > self.h - 20 {
+            if y > css_h - 20 {
                 break;
             }
         }
+    }
+
+    fn paint_fence_block(
+        &mut self,
+        img: &mut RgbaImage,
+        name: &str,
+        items: &[FenceItemDto],
+        rows: u32,
+        collapsed: bool,
+        x0: i32,
+        y: i32,
+        inner_w: i32,
+    ) -> i32 {
+        let visible = if collapsed { 0 } else { (rows as usize) * 4 };
+        let shown = items.len().min(visible);
+        let used_rows = if collapsed || shown == 0 {
+            0
+        } else {
+            ((shown as i32) + 3) / 4
+        };
+        let box_h = 18 + used_rows * 42 + 4;
+        fill_round_rect(img, x0, y, inner_w, box_h, 8, [45, 106, 79, 20]);
+        stroke_round_rect(img, x0, y, inner_w, box_h, 8, [45, 106, 79, 51]);
+        text(
+            img,
+            x0 + 4,
+            y + 2,
+            inner_w - 8,
+            14,
+            &format!("{name}  {}", items.len()),
+            INK_SOFT,
+            8,
+            true,
+        );
+        if !collapsed {
+            let col_w = (inner_w - 12) / 4;
+            for (i, item) in items.iter().take(visible).enumerate() {
+                let col = (i % 4) as i32;
+                let row = (i / 4) as i32;
+                let ix = x0 + 3 + col * col_w;
+                let iy = y + 16 + row * 42;
+                self.paint_fence_item(img, item, ix, iy, col_w);
+            }
+        }
+        y + box_h + 6
     }
 
     fn paint_fence_item(&mut self, img: &mut RgbaImage, item: &FenceItemDto, x: i32, y: i32, w: i32) {
@@ -551,8 +725,136 @@ impl Board {
             y,
             w,
             h: 42,
-            action: Action::Launch(item.path.clone()),
+            action: Action::Launch {
+                path: item.path.clone(),
+                id: item.id.clone(),
+            },
         });
+    }
+
+    pub fn cmdk_commands(&self, live: &Live) -> Vec<(String, Action)> {
+        let mut out = Vec::new();
+        out.push((
+            "添加待办".into(),
+            Action::AddRemind,
+        ));
+        if let Some(g) = live.github.as_ref() {
+            if !g.login.is_empty() {
+                out.push((
+                    format!("打开 GitHub · {}", g.login),
+                    Action::OpenUrl(format!("https://github.com/{}", g.login)),
+                ));
+            }
+        }
+        out.push((
+            "打开 Cursor Usage".into(),
+            Action::OpenUrl("https://cursor.com/dashboard?tab=usage".into()),
+        ));
+        if let Some(m) = live.multica.as_ref() {
+            if !m.app_url.is_empty() {
+                out.push((
+                    "打开 Multica 看板".into(),
+                    Action::OpenUrl(m.app_url.clone()),
+                ));
+            }
+        }
+        for f in &live.fences {
+            for it in &f.items {
+                out.push((
+                    format!("{} · {}", f.name, it.label),
+                    Action::Launch {
+                        path: it.path.clone(),
+                        id: it.id.clone(),
+                    },
+                ));
+            }
+        }
+        out
+    }
+
+    fn paint_overlay(&mut self, img: &mut RgbaImage, live: &Live, css_w: i32, css_h: i32) {
+        match self.overlay.clone() {
+            Overlay::None => {}
+            Overlay::Cmdk { query, selected } => {
+                fill_rect(img, 0, 0, css_w, css_h, [14, 18, 24, 71]);
+                let pw = (css_w as f32 * 0.72).min(440.0).round() as i32;
+                let px = (css_w - pw) / 2;
+                let py = (css_h as f32 * 0.12).round() as i32;
+                let cmds = self.cmdk_commands(live);
+                let q = query.to_lowercase();
+                let filtered: Vec<(usize, &(String, Action))> = cmds
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (t, _))| q.is_empty() || t.to_lowercase().contains(&q))
+                    .collect();
+                let shown = filtered.len().min(10);
+                let ph = 40 + shown as i32 * 22 + 8;
+                fill_round_rect(img, px, py, pw, ph, 10, [248, 250, 252, 235]);
+                stroke_round_rect(img, px, py, pw, ph, 10, [26, 35, 50, 41]);
+                text_mono(img, px + 12, py + 10, 16, 18, ">", ACCENT, 13, true);
+                let shown_q = if query.is_empty() { "命令…" } else { query.as_str() };
+                text(img, px + 28, py + 10, pw - 40, 18, shown_q, INK, 13, false);
+                for (row, (_, (title, action))) in filtered.iter().take(10).enumerate() {
+                    let iy = py + 36 + row as i32 * 22;
+                    if row == selected.min(shown.saturating_sub(1)) {
+                        fill_round_rect(img, px + 6, iy, pw - 12, 20, 4, [45, 106, 79, 36]);
+                    }
+                    text(img, px + 14, iy + 2, pw - 28, 16, title, INK, 11, false);
+                    self.hits.push(Hit {
+                        x: px,
+                        y: iy,
+                        w: pw,
+                        h: 22,
+                        action: Action::CmdkRow(row),
+                    });
+                    let _ = action;
+                }
+            }
+            Overlay::RemindAdd { title } => {
+                fill_rect(img, 0, 0, css_w, css_h, [14, 18, 24, 71]);
+                let pw = 280;
+                let px = (css_w - pw) / 2;
+                let py = css_h / 3;
+                fill_round_rect(img, px, py, pw, 88, 10, [248, 250, 252, 235]);
+                text(img, px + 12, py + 10, pw - 24, 16, "待办", INK, 11, true);
+                fill_round_rect(img, px + 12, py + 32, pw - 24, 24, 6, [255, 255, 255, 200]);
+                let shown = if title.is_empty() {
+                    "例如：买洗洁精"
+                } else {
+                    title.as_str()
+                };
+                text(img, px + 16, py + 36, pw - 32, 16, shown, INK, 11, false);
+                text(img, px + 12, py + 64, pw - 24, 16, "Enter 添加 · Esc 取消", INK_SOFT, 8, false);
+            }
+            Overlay::Menu { x, y, path, id } => {
+                let mw = 120;
+                let mh = 66;
+                let mx = x.min(css_w - mw - 4).max(4);
+                let my = y.min(css_h - mh - 4).max(4);
+                fill_round_rect(img, mx, my, mw, mh, 6, [248, 250, 252, 240]);
+                stroke_round_rect(img, mx, my, mw, mh, 6, [26, 35, 50, 40]);
+                text(img, mx + 10, my + 8, mw - 16, 16, "打开", INK, 11, false);
+                text(img, mx + 10, my + 28, mw - 16, 16, "打开所在位置", INK, 11, false);
+                text(img, mx + 10, my + 48, mw - 16, 16, "取消", INK_SOFT, 11, false);
+                self.hits.push(Hit {
+                    x: mx,
+                    y: my + 6,
+                    w: mw,
+                    h: 20,
+                    action: Action::Launch {
+                        path: path.clone(),
+                        id: id.clone(),
+                    },
+                });
+                self.hits.push(Hit {
+                    x: mx,
+                    y: my + 26,
+                    w: mw,
+                    h: 20,
+                    action: Action::Reveal(path),
+                });
+            }
+        }
     }
 
     fn icon(&mut self, path: &str) -> Option<RgbaImage> {
@@ -566,6 +868,176 @@ impl Board {
         self.icons.insert(path.to_string(), resized.clone());
         Some(resized)
     }
+
+    pub fn run(&mut self, action: Action) {
+        match action {
+            Action::Launch { path, id } => {
+                let _ = crate::domain::fence::fence_launch(path);
+                if !id.is_empty() {
+                    if let Ok(ids) = crate::domain::recent::recent_push(id) {
+                        if let Ok(mut live) = self.live.lock() {
+                            live.recent = ids;
+                        }
+                    }
+                }
+                self.overlay = Overlay::None;
+                zorder_keyboard(false);
+            }
+            Action::OpenUrl(url) => {
+                let _ = crate::domain::fence::fence_launch(url);
+                self.overlay = Overlay::None;
+                zorder_keyboard(false);
+            }
+            Action::ToggleRemind(id) => {
+                if let Ok(items) = crate::domain::remind::remind_toggle(id) {
+                    if let Ok(mut live) = self.live.lock() {
+                        live.remind = items;
+                    }
+                }
+            }
+            Action::AddRemind => {
+                self.overlay = Overlay::RemindAdd {
+                    title: String::new(),
+                };
+                zorder_keyboard(true);
+            }
+            Action::ToggleFence(name) => {
+                let collapsed = self
+                    .live
+                    .lock()
+                    .ok()
+                    .and_then(|g| g.fences.iter().find(|f| f.name == name).map(|f| f.collapsed))
+                    .unwrap_or(false);
+                if let Ok(fences) =
+                    crate::domain::fence::fence_save_ui(name, Some(!collapsed), None)
+                {
+                    if let Ok(mut live) = self.live.lock() {
+                        live.fences = fences;
+                    }
+                }
+            }
+            Action::CmdkRow(row) => self.activate_cmdk_row(row),
+            Action::Reveal(path) => {
+                let _ = crate::domain::fence::ops::fence_reveal(path);
+                self.overlay = Overlay::None;
+            }
+        }
+    }
+
+    pub fn open_cmdk(&mut self) {
+        self.overlay = Overlay::Cmdk {
+            query: String::new(),
+            selected: 0,
+        };
+        zorder_keyboard(true);
+    }
+
+    pub fn close_overlay(&mut self) {
+        self.overlay = Overlay::None;
+        zorder_keyboard(false);
+    }
+
+    pub fn overlay_open(&self) -> bool {
+        !matches!(self.overlay, Overlay::None)
+    }
+
+    pub fn open_menu(&mut self, x: i32, y: i32, path: String, id: String) {
+        self.overlay = Overlay::Menu { x, y, path, id };
+    }
+
+    fn activate_cmdk_row(&mut self, row: usize) {
+        let live = self.live.lock().ok().map(|g| g.clone()).unwrap_or_default();
+        let Overlay::Cmdk { query, .. } = &self.overlay else {
+            return;
+        };
+        let q = query.to_lowercase();
+        let cmds = self.cmdk_commands(&live);
+        let filtered: Vec<Action> = cmds
+            .into_iter()
+            .filter(|(t, _)| q.is_empty() || t.to_lowercase().contains(&q))
+            .map(|(_, a)| a)
+            .collect();
+        if let Some(action) = filtered.get(row).cloned() {
+            self.run(action);
+        }
+    }
+
+    pub fn overlay_key(&mut self, key: OverlayKey) {
+        if matches!(key, OverlayKey::Esc) {
+            self.close_overlay();
+            return;
+        }
+        if matches!((&self.overlay, key), (Overlay::Cmdk { .. }, OverlayKey::Enter)) {
+            let row = match self.overlay {
+                Overlay::Cmdk { selected, .. } => selected,
+                _ => 0,
+            };
+            self.activate_cmdk_row(row);
+            return;
+        }
+        if matches!((&self.overlay, key), (Overlay::RemindAdd { .. }, OverlayKey::Enter)) {
+            let t = match &self.overlay {
+                Overlay::RemindAdd { title } => title.trim().to_string(),
+                _ => String::new(),
+            };
+            if t.is_empty() {
+                return;
+            }
+            if let Ok(items) = crate::domain::remind::remind_add(t, "once".into()) {
+                if let Ok(mut live) = self.live.lock() {
+                    live.remind = items;
+                }
+            }
+            self.close_overlay();
+            return;
+        }
+        match (&mut self.overlay, key) {
+            (Overlay::Cmdk { query, selected }, OverlayKey::Char(c)) => {
+                query.push(c);
+                *selected = 0;
+            }
+            (Overlay::Cmdk { query, selected }, OverlayKey::Backspace) => {
+                query.pop();
+                *selected = 0;
+            }
+            (Overlay::Cmdk { selected, .. }, OverlayKey::Up) => {
+                *selected = selected.saturating_sub(1);
+            }
+            (Overlay::Cmdk { selected, .. }, OverlayKey::Down) => {
+                *selected = selected.saturating_add(1);
+            }
+            (Overlay::RemindAdd { title }, OverlayKey::Char(c)) => title.push(c),
+            (Overlay::RemindAdd { title }, OverlayKey::Backspace) => {
+                title.pop();
+            }
+            _ => {}
+        }
+    }
+
+    pub fn hit_item(&self, px: i32, py: i32) -> Option<(String, String)> {
+        for h in self.hits.iter().rev() {
+            if px >= h.x && py >= h.y && px < h.x + h.w && py < h.y + h.h {
+                if let Action::Launch { path, id } = &h.action {
+                    return Some((path.clone(), id.clone()));
+                }
+            }
+        }
+        None
+    }
+}
+
+fn zorder_keyboard(on: bool) {
+    crate::host::zorder::set_keyboard_input_mode(crate::host::window::hwnd_raw(), on);
+}
+
+#[derive(Clone, Copy)]
+pub enum OverlayKey {
+    Char(char),
+    Backspace,
+    Enter,
+    Esc,
+    Up,
+    Down,
 }
 
 fn paint_bar_row(img: &mut RgbaImage, x: i32, y: i32, w: i32, title: &str, used: f64) {

@@ -129,6 +129,29 @@ pub fn blend(img: &mut RgbaImage, x: u32, y: u32, c: [u8; 4]) {
     p.0[3] = p.0[3].max(c[3]);
 }
 
+pub fn blit_round(dst: &mut RgbaImage, src: &RgbaImage, x: i32, y: i32, r: i32) {
+    let (iw, ih) = (dst.width() as i32, dst.height() as i32);
+    let sw = src.width() as i32;
+    let sh = src.height() as i32;
+    for sy in 0..sh {
+        for sx in 0..sw {
+            let dx = x + sx;
+            let dy = y + sy;
+            if dx < 0 || dy < 0 || dx >= iw || dy >= ih {
+                continue;
+            }
+            let cover = round_cover(sx, sy, sw, sh, r);
+            if cover < 0.02 {
+                continue;
+            }
+            let p = src.get_pixel(sx as u32, sy as u32).0;
+            let mut c = p;
+            c[3] = ((c[3] as f32) * cover).round() as u8;
+            blend(dst, dx as u32, dy as u32, c);
+        }
+    }
+}
+
 pub fn blit(dst: &mut RgbaImage, src: &RgbaImage, x: i32, y: i32) {
     for (sy, row) in src.enumerate_rows() {
         for (sx, _, p) in row {
@@ -167,10 +190,39 @@ pub fn text(
     px: i32,
     semibold: bool,
 ) {
+    text_face(img, x, y, w, h, s, color, px, semibold, false);
+}
+
+pub fn text_mono(
+    img: &mut RgbaImage,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    s: &str,
+    color: [u8; 4],
+    px: i32,
+    semibold: bool,
+) {
+    text_face(img, x, y, w, h, s, color, px, semibold, true);
+}
+
+fn text_face(
+    img: &mut RgbaImage,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    s: &str,
+    color: [u8; 4],
+    px: i32,
+    semibold: bool,
+    mono: bool,
+) {
     if w <= 0 || h <= 0 || s.is_empty() {
         return;
     }
-    let Some(mask) = gdi_text_mask(w, h, s, px, semibold) else {
+    let Some(mask) = gdi_text_mask(w, h, s, px, semibold, mono) else {
         return;
     };
     let (iw, ih) = (img.width() as i32, img.height() as i32);
@@ -192,7 +244,7 @@ pub fn text(
     }
 }
 
-fn gdi_text_mask(w: i32, h: i32, s: &str, px: i32, semibold: bool) -> Option<Vec<u8>> {
+fn gdi_text_mask(w: i32, h: i32, s: &str, px: i32, semibold: bool, mono: bool) -> Option<Vec<u8>> {
     unsafe {
         let hdc = CreateCompatibleDC(None);
         if hdc.is_invalid() {
@@ -218,6 +270,11 @@ fn gdi_text_mask(w: i32, h: i32, s: &str, px: i32, semibold: bool) -> Option<Vec
         // White background, black glyphs → coverage = 1 - luma
         fill_white(hdc, w, h);
         let weight = if semibold { FW_SEMIBOLD } else { FW_MEDIUM };
+        let face = if mono {
+            w!("Cascadia Mono")
+        } else {
+            w!("Segoe UI")
+        };
         let font = CreateFontW(
             px,
             0,
@@ -232,7 +289,7 @@ fn gdi_text_mask(w: i32, h: i32, s: &str, px: i32, semibold: bool) -> Option<Vec
             CLIP_DEFAULT_PRECIS.0 as u32,
             CLEARTYPE_QUALITY.0 as u32,
             DEFAULT_PITCH.0 as u32,
-            w!("Segoe UI"),
+            face,
         );
         let old_font = if font.is_invalid() {
             None
