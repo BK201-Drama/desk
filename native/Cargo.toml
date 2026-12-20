@@ -1,0 +1,57 @@
+[package]
+name = "desk-native"
+version = "0.1.0"
+edition = "2021"
+description = "desk native shell (Direct2D). Isolated from the Tauri desk.exe until cutover."
+
+[lib]
+name = "desk_native"
+path = "src/lib.rs"
+
+[[bin]]
+name = "desk-native"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6.0.0"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+base64 = "0.22"
+sysinfo = "0.33"
+notify = "8"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "bmp", "webp"] }
+# Cursor 用量读的是 Cursor 自己的 state.vscdb，不是 desk 的 store。desk 状态仍是 JSON。
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+  "Media_Control",
+  "Foundation",
+  "Foundation_Collections",
+  "Storage_Streams",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Registry",
+  "Win32_Security",
+  "Win32_Security_Cryptography",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+  "Win32_System_SystemInformation",
+] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

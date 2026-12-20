@@ -372,11 +372,25 @@ mod tests {
         let css = read("src/plugins/fence/panel.css");
         let ts = read("src/plugins/fence/model.ts");
 
-        let rules: Vec<(u32, u32)> = css
-            .lines()
-            .filter(|l| l.contains(".rows-") && l.contains("--fence-rows:"))
-            .map(|l| rows_rule(l).unwrap_or_else(|| panic!("这行像 `.rows-N` 规则却解析不出：{l}")))
-            .collect();
+        // `.rows-N {` and `--fence-rows: N;` may sit on adjacent lines (current panel.css).
+        let rules: Vec<(u32, u32)> = {
+            let lines: Vec<&str> = css.lines().collect();
+            let mut out = Vec::new();
+            for (i, l) in lines.iter().enumerate() {
+                if !l.contains(".fence-grid.rows-") {
+                    continue;
+                }
+                let window = lines[i..].iter().take(4).copied().collect::<Vec<_>>().join(" ");
+                if !window.contains("--fence-rows:") {
+                    continue;
+                }
+                out.push(
+                    rows_rule(&window)
+                        .unwrap_or_else(|| panic!("这行像 `.rows-N` 规则却解析不出：{window}")),
+                );
+            }
+            out
+        };
 
         let mut got: Vec<u32> = rules.iter().map(|(n, _)| *n).collect();
         got.sort_unstable();
