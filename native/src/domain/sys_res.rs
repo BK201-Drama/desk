@@ -224,6 +224,10 @@ fn take_snapshot() -> SysResSnapshotDto {
     }
 }
 
+pub fn sys_res_snapshot_now() -> SysResSnapshotDto {
+    take_snapshot()
+}
+
 pub async fn sys_res_snapshot() -> Result<SysResSnapshotDto, String> {
     crate::compat::spawn_blocking(take_snapshot)
         .await

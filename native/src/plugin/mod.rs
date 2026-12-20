@@ -80,6 +80,62 @@ pub fn enabled(id: &str, disabled: &[String]) -> bool {
     id == "cmdk" || !disabled.iter().any(|d| d == id)
 }
 
+/// Same order as live `ALL_KNOWN_PLUGINS` in `schemeLogic.ts`.
+pub const ALL_KNOWN: &[&str] = &[
+    "github",
+    "token-capsule",
+    "multica",
+    "remind",
+    "leetcode-daily",
+    "stock",
+    "fence",
+    "qq-music",
+    "clock",
+    "sys-res",
+    "weather-brief",
+    "desk-tidy",
+    "ops-hud",
+    "event-tape",
+    "hello",
+];
+
+/// `idsFromSnapshot`: honor `order`, then append remaining known plugins.
+pub fn ids_from_snapshot(disabled: &[String], order: &[String]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for id in order {
+        if id == "cmdk" || disabled.iter().any(|d| d == id) || !seen.insert(id.clone()) {
+            continue;
+        }
+        out.push(id.clone());
+    }
+    for id in ALL_KNOWN {
+        if disabled.iter().any(|d| d == *id) || !seen.insert((*id).into()) {
+            continue;
+        }
+        out.push((*id).into());
+    }
+    out
+}
+
+pub fn is_left_slot(id: &str) -> bool {
+    matches!(
+        id,
+        "github"
+            | "token-capsule"
+            | "multica"
+            | "remind"
+            | "leetcode-daily"
+            | "stock"
+            | "qq-music"
+            | "clock"
+            | "sys-res"
+            | "weather-brief"
+            | "desk-tidy"
+            | "hello"
+    )
+}
+
 /// Test/host helper so `on_data` can patch without a Frame (compile-time Caps shape).
 pub fn with_caps<R>(
     clock: &dyn Clock,

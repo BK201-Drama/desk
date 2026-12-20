@@ -3,18 +3,20 @@
 #![cfg(windows)]
 
 use super::draw::{
-    blit, blit_round, fill_rect, fill_round_rect, overlay_rgba, punch_round_alpha, stroke_round_rect,
-    text, text_mono, ACCENT, CARD, GLASS, INK, INK_SOFT, MIST, RIGHT_BG,
+    blit, blit_round, fill_rect, fill_ring, fill_round_rect, overlay_rgba, punch_round_alpha,
+    stroke_round_rect, text, text_mono, ACCENT, CARD, GLASS, INK, INK_SOFT, MIST, RIGHT_BG,
 };
 use crate::domain::cursor::CursorUsage;
 use crate::domain::fence::{FenceDto, FenceItemDto};
 use crate::domain::github::GithubSnapshotDto;
 use crate::domain::leetcode::LeetCodeDaily;
 use crate::domain::multica::MulticaSnapshotDto;
+use crate::domain::qqmusic::QqmusicNowPlaying;
 use crate::domain::remind::ReminderDto;
+use crate::domain::sys_res::SysResSnapshotDto;
 use crate::domain::wallpaper::wallpaper_rgba;
 use crate::glass::{Glass, GlassParams};
-use crate::plugin::{enabled, Slot};
+use crate::plugin::{enabled, ids_from_snapshot, is_left_slot, Slot};
 use crate::store::{State, Theme};
 use chrono::{Datelike, Local, Timelike};
 use image::{imageops, Rgba, RgbaImage};
@@ -57,6 +59,15 @@ pub enum Action {
     ToggleFence(String),
     CmdkRow(usize),
     Reveal(String),
+    MusicToggle,
+    MusicNext,
+    MusicPrev,
+    MusicLaunch,
+    OpenCmdk,
+    OpenSearch,
+    ConfirmRestore,
+    RestoreDesktop,
+    CloseOverlay,
 }
 
 #[derive(Clone)]
@@ -78,6 +89,11 @@ pub struct Live {
     pub fences: Vec<FenceDto>,
     pub recent: Vec<String>,
     pub avatar: Option<RgbaImage>,
+    pub music: Option<QqmusicNowPlaying>,
+    pub music_art: Option<RgbaImage>,
+    pub sys: Option<SysResSnapshotDto>,
+    pub net_down: Vec<f64>,
+    pub net_up: Vec<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +102,8 @@ pub enum Overlay {
     Cmdk { query: String, selected: usize },
     RemindAdd { title: String },
     Menu { x: i32, y: i32, path: String, id: String },
+    FenceSearch { query: String, selected: usize },
+    ConfirmRestore,
 }
 
 impl Default for Overlay {
@@ -104,6 +122,11 @@ pub fn load_live() -> Live {
         fences: crate::domain::fence::collect_fences().unwrap_or_default(),
         recent: crate::domain::recent::recent_list().unwrap_or_default(),
         avatar: load_avatar(),
+        music: None,
+        music_art: None,
+        sys: Some(crate::domain::sys_res::sys_res_snapshot_now()),
+        net_down: Vec::new(),
+        net_up: Vec::new(),
     }
 }
 
@@ -115,7 +138,10 @@ fn avatar_cache_path() -> Option<std::path::PathBuf> {
 
 pub fn load_avatar() -> Option<RgbaImage> {
     let p = avatar_cache_path()?;
-    let raw = image::open(&p).ok()?;
+    let bytes = std::fs::read(&p).ok()?;
+    let raw = image::load_from_memory(&bytes)
+        .or_else(|_| image::open(&p))
+        .ok()?;
     Some(imageops::resize(
         &raw.to_rgba8(),
         28,
@@ -157,10 +183,14 @@ pub fn load_state_readonly() -> State {
         return State::default();
     };
     let path = dir.join("state.json");
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return State::default();
-    };
-    serde_json::from_str(&text).unwrap_or_default()
+    if path.exists() {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Ok(state) = serde_json::from_str::<State>(&text) {
+                return state;
+            }
+        }
+    }
+    crate::store::from_legacy(&dir).unwrap_or_default()
 }
 
 pub struct Board {
@@ -176,6 +206,7 @@ pub struct Board {
     tint: bool,
     tint_rgb: (u8, u8, u8),
     disabled: Vec<String>,
+    order: Vec<String>,
     pub overlay: Overlay,
 }
 
@@ -200,6 +231,7 @@ impl Board {
             tint: state.prefs.tint,
             tint_rgb,
             disabled: state.layout.disabled.clone(),
+            order: state.layout.order.clone(),
             overlay: Overlay::None,
         }
     }
@@ -256,24 +288,28 @@ impl Board {
         let mut y = 10;
         let x = 11;
         let inner = left_w - 22;
-        if enabled("github", &self.disabled) {
-            y = self.paint_github(img, live, x, y, inner);
-            y += 6;
-        }
-        if enabled("token-capsule", &self.disabled) {
-            y = self.paint_token(img, live, x, y, inner);
-            y += 6;
-        }
-        if enabled("multica", &self.disabled) {
-            y = self.paint_multica(img, live, x, y, inner);
-            y += 6;
-        }
-        if enabled("remind", &self.disabled) {
-            y = self.paint_remind(img, live, x, y, inner);
-            y += 6;
-        }
-        if enabled("leetcode-daily", &self.disabled) {
-            let _ = self.paint_leetcode(img, live, x, y, inner);
+        for id in ids_from_snapshot(&self.disabled, &self.order) {
+            if !is_left_slot(&id) || !enabled(&id, &self.disabled) {
+                continue;
+            }
+            let next = match id.as_str() {
+                "github" => self.paint_github(img, live, x, y, inner),
+                "token-capsule" => self.paint_token(img, live, x, y, inner),
+                "multica" => self.paint_multica(img, live, x, y, inner),
+                "remind" => self.paint_remind(img, live, x, y, inner),
+                "leetcode-daily" => self.paint_leetcode(img, live, x, y, inner),
+                "qq-music" => self.paint_music(img, live, x, y, inner),
+                "sys-res" => self.paint_sys(img, live, x, y, inner),
+                "clock" => y,
+                "stock" => y,
+                "weather-brief" => y,
+                "desk-tidy" => y,
+                "hello" => y,
+                _ => y,
+            };
+            if next != y {
+                y = next + 6;
+            }
         }
         let _ = Slot::Left;
     }
@@ -313,9 +349,20 @@ impl Board {
         } else {
             text(img, x, y + 6, 28, 16, &letter, [255, 255, 255, 255], 11, true);
         }
-        text(img, x + 36, y, w - 90, 16, &name, INK, 12, true);
-        text(img, x + 36, y + 16, w - 90, 14, &handle, INK_SOFT, 10, false);
-        text(img, x + 36, y + 30, w - 90, 14, &bio, [90, 104, 120, 255], 10, false);
+        let name_w = ((name.chars().count() as i32) * 7 + 4).min(w - 140).max(24);
+        text(img, x + 36, y, name_w, 16, &name, INK, 12, true);
+        text(
+            img,
+            x + 36 + name_w + 4,
+            y + 1,
+            w - 90 - name_w,
+            14,
+            &handle,
+            INK_SOFT,
+            10,
+            false,
+        );
+        text(img, x + 36, y + 16, w - 90, 14, &bio, [90, 104, 120, 255], 10, false);
 
         let streak = snap.map(|s| s.streak.to_string()).unwrap_or_else(|| "—".into());
         text(img, x + w - 54, y, 54, 18, &streak, ACCENT, 14, true);
@@ -326,7 +373,7 @@ impl Board {
                 x,
                 y,
                 w,
-                h: 44,
+                h: 36,
                 action: Action::OpenUrl(format!("https://github.com/{login}")),
             });
         }
@@ -339,37 +386,68 @@ impl Board {
             MONTHS[now.month0() as usize],
             now.day()
         );
-        let cy = y + 48;
-        text_mono(img, x, cy, 80, 28, &time, INK, 24, true);
-        text(img, x, cy + 28, 80, 12, &date, INK_SOFT, 8, true);
+        let cy = y + 40;
+        text_mono(img, x, cy, 120, 26, &time, INK, 20, true);
+        text(img, x, cy + 26, 90, 12, &date, INK_SOFT, 8, true);
         let year = snap.map(|s| s.year_total.to_string()).unwrap_or_else(|| "—".into());
-        text(img, x, cy + 42, 80, 12, &format!("今年 {year}"), INK_SOFT, 9, false);
+        text(img, x, cy + 38, 28, 12, "今年", INK_SOFT, 9, false);
+        text(img, x + 28, cy + 38, 50, 12, &year, ACCENT, 9, true);
 
-        let wall_x = x + 90;
-        let wall_w = w - 90;
-        text(img, wall_x, cy, 80, 12, "CONTRIBUTIONS", INK_SOFT, 8, true);
+        let wall_x = x + 100;
+        let wall_w = w - 100;
+        text(img, wall_x, cy, 90, 12, "CONTRIBUTIONS", INK_SOFT, 8, true);
+        text(
+            img,
+            wall_x + wall_w - 70,
+            cy,
+            70,
+            12,
+            &github_sync_hint(),
+            INK_SOFT,
+            8,
+            false,
+        );
         if let Some(s) = snap {
-            paint_contrib(img, wall_x, cy + 14, wall_w, s);
+            paint_contrib(img, wall_x, cy + 12, wall_w, s);
         }
 
-        let mut py = cy + 64;
+        let mut py = cy + 62;
         text(img, x, py, w, 12, "PINNED", INK_SOFT, 8, true);
         py += 14;
         if let Some(s) = snap {
             let col_w = (w - 4) / 2;
             for (i, pin) in s.pins.iter().take(4).enumerate() {
                 let px = x + (i as i32 % 2) * (col_w + 4);
-                let iy = py + (i as i32 / 2) * 48;
-                fill_round_rect(img, px, iy, col_w, 44, 6, CARD);
-                text(img, px + 6, iy + 4, col_w - 12, 14, &pin.repo, INK, 10, true);
-                text(img, px + 6, iy + 18, col_w - 12, 12, &pin.desc, [90, 104, 120, 255], 8, false);
+                let iy = py + (i as i32 / 2) * 46;
+                fill_round_rect(img, px, iy, col_w, 42, 6, CARD);
+                stroke_round_rect(img, px, iy, col_w, 42, 6, [26, 35, 50, 20]);
+                text(img, px + 6, iy + 3, col_w - 12, 14, &pin.repo, INK, 10, true);
+                let desc = if pin.desc.is_empty() {
+                    "—"
+                } else {
+                    pin.desc.as_str()
+                };
+                text(img, px + 6, iy + 17, col_w - 12, 12, desc, [90, 104, 120, 255], 8, false);
+                let lc = parse_hex(&pin.lang);
+                fill_round_rect(img, px + 6, iy + 32, 5, 5, 3, lc);
                 text(
                     img,
-                    px + 6,
-                    iy + 30,
-                    col_w - 12,
+                    px + 14,
+                    iy + 28,
+                    col_w - 50,
                     12,
-                    &format!("{}  ★ {}", pin.lang_name, pin.stars),
+                    &pin.lang_name,
+                    [107, 122, 140, 255],
+                    8,
+                    false,
+                );
+                text(
+                    img,
+                    px + col_w - 42,
+                    iy + 28,
+                    36,
+                    12,
+                    &format!("★ {}", pin.stars),
                     [107, 122, 140, 255],
                     8,
                     false,
@@ -379,17 +457,18 @@ impl Board {
                         x: px,
                         y: iy,
                         w: col_w,
-                        h: 44,
+                        h: 42,
                         action: Action::OpenUrl(format!("https://github.com/{}", pin.repo)),
                     });
                 }
             }
-            py += ((s.pins.len().min(4) as i32 + 1) / 2) * 48;
+            py += ((s.pins.len().min(4) as i32 + 1) / 2) * 46;
         }
 
         text(img, x, py + 4, w, 12, "LANGUAGES", INK_SOFT, 8, true);
         py += 18;
         if let Some(s) = snap {
+            fill_round_rect(img, x, py, w, 4, 2, [26, 35, 50, 20]);
             let mut lx = x;
             for lang in &s.langs {
                 let lw = ((w as f32) * (lang.pct as f32) / 100.0).round() as i32;
@@ -397,12 +476,15 @@ impl Board {
                 fill_rect(img, lx, py, lw.max(1), 4, color);
                 lx += lw;
             }
-            py += 10;
+            py += 8;
             let mut lx = x;
             for lang in &s.langs {
+                let color = parse_hex(&lang.color);
+                fill_round_rect(img, lx, py + 3, 4, 4, 2, color);
                 let label = format!("{} {}%", lang.name, lang.pct);
-                text(img, lx, py, 90, 12, &label, [90, 104, 120, 255], 8, false);
-                lx += 90;
+                let lw = 64;
+                text(img, lx + 8, py, lw, 12, &label, [90, 104, 120, 255], 8, false);
+                lx += lw + 8;
             }
             py += 14;
         }
@@ -463,6 +545,9 @@ impl Board {
         text(img, x + 166, y + 2, 70, 14, &format!("{review} review"), INK_SOFT, 8, true);
         if let Some(s) = snap {
             if !s.app_url.is_empty() {
+                fill_round_rect(img, x + w - 24, y, 20, 18, 6, CARD);
+                stroke_round_rect(img, x + w - 24, y, 20, 18, 6, [26, 35, 50, 26]);
+                text(img, x + w - 24, y + 2, 20, 14, "↗", ACCENT, 10, true);
                 self.hits.push(Hit {
                     x: x + w - 24,
                     y,
@@ -484,9 +569,16 @@ impl Board {
             }
             Some(s) => {
                 for issue in s.issues.iter().take(4) {
-                    text(img, x, y, 36, 14, &issue.st, INK_SOFT, 8, true);
-                    text(img, x + 40, y, w - 80, 14, &issue.title, INK, 10, false);
-                    text(img, x + w - 40, y, 40, 14, &issue.who, INK_SOFT, 8, false);
+                    let (bg, fg) = match issue.st.to_lowercase().as_str() {
+                        "doing" => ([45, 106, 79, 38], ACCENT),
+                        "review" => ([59, 130, 246, 31], [37, 99, 235, 255]),
+                        "inbox" => ([245, 158, 11, 38], [180, 83, 9, 255]),
+                        _ => ([26, 35, 50, 20], INK_SOFT),
+                    };
+                    fill_round_rect(img, x + 6, y, 42, 12, 3, bg);
+                    text(img, x + 8, y, 38, 12, &issue.st.to_uppercase(), fg, 7, true);
+                    text(img, x + 52, y, w - 100, 14, &issue.title, INK, 10, false);
+                    text(img, x + w - 44, y, 40, 14, &issue.who, INK_SOFT, 8, false);
                     if !s.app_url.is_empty() && !issue.id.is_empty() {
                         let url = format!(
                             "{}/issues/{}",
@@ -589,11 +681,152 @@ impl Board {
         y + 28
     }
 
+    fn paint_music(&mut self, img: &mut RgbaImage, live: &Live, x: i32, y: i32, w: i32) -> i32 {
+        let h = 54;
+        fill_round_rect(img, x, y, w, h, 12, [255, 255, 255, 56]);
+        stroke_round_rect(img, x, y, w, h, 12, [26, 35, 50, 20]);
+        fill_round_rect(img, x + 6, y + 5, 44, 44, 9, [45, 106, 79, 40]);
+        if let Some(art) = live.music_art.as_ref() {
+            blit_round(img, art, x + 6, y + 5, 9);
+        } else {
+            text(img, x + 6, y + 18, 44, 16, "♪", [45, 106, 79, 140], 14, true);
+        }
+        let (title, artist, playing) = match live.music.as_ref() {
+            Some(m) if m.active => (
+                if m.title.is_empty() {
+                    "未知曲目".into()
+                } else {
+                    m.title.clone()
+                },
+                if m.artist.is_empty() {
+                    m.album.clone()
+                } else {
+                    m.artist.clone()
+                },
+                m.status == "playing",
+            ),
+            Some(m) => (
+                "未在播放".into(),
+                if m.hint.is_empty() {
+                    "连接 QQ 音乐中…".into()
+                } else {
+                    m.hint.clone()
+                },
+                false,
+            ),
+            None => (
+                "未在播放".into(),
+                "在 QQ 音乐里点播放，这里会显示曲目".into(),
+                false,
+            ),
+        };
+        text(img, x + 58, y + 10, w - 150, 16, &title, INK, 12, true);
+        text(img, x + 58, y + 28, w - 150, 14, &artist, INK_SOFT, 10, false);
+        let tx = x + w - 86;
+        let ty = y + 14;
+        fill_round_rect(img, tx, ty, 80, 26, 13, [26, 35, 50, 15]);
+        text(img, tx, ty + 5, 24, 16, "‹", INK_SOFT, 12, true);
+        fill_round_rect(img, tx + 26, ty, 26, 26, 13, ACCENT);
+        text(
+            img,
+            tx + 26,
+            ty + 4,
+            26,
+            18,
+            if playing { "❚❚" } else { "▶" },
+            [248, 250, 252, 255],
+            10,
+            true,
+        );
+        text(img, tx + 54, ty + 5, 24, 16, "›", INK_SOFT, 12, true);
+        self.hits.push(Hit {
+            x: x + 6,
+            y: y + 5,
+            w: 44,
+            h: 44,
+            action: Action::MusicLaunch,
+        });
+        self.hits.push(Hit {
+            x: tx,
+            y: ty,
+            w: 24,
+            h: 26,
+            action: Action::MusicPrev,
+        });
+        self.hits.push(Hit {
+            x: tx + 26,
+            y: ty,
+            w: 26,
+            h: 26,
+            action: Action::MusicToggle,
+        });
+        self.hits.push(Hit {
+            x: tx + 54,
+            y: ty,
+            w: 24,
+            h: 26,
+            action: Action::MusicNext,
+        });
+        y + h
+    }
+
+    fn paint_sys(&mut self, img: &mut RgbaImage, live: &Live, x: i32, y: i32, w: i32) -> i32 {
+        let h = 56;
+        fill_round_rect(img, x, y, w, h, 8, [255, 255, 255, 97]);
+        stroke_round_rect(img, x, y, w, h, 8, [26, 35, 50, 31]);
+        let Some(s) = live.sys.as_ref() else {
+            text(img, x + 8, y + 20, w - 16, 14, "采样中…", INK_SOFT, 9, false);
+            return y + h;
+        };
+        let mem_pct = if s.mem_total_bytes == 0 {
+            0.0
+        } else {
+            (s.mem_used_bytes as f32 / s.mem_total_bytes as f32) * 100.0
+        };
+        let cpu = s.cpu_pct.clamp(0.0, 100.0);
+        paint_sys_ring(img, x + 30, y + 28, mem_pct, &format_mem_sub(s.mem_used_bytes, s.mem_total_bytes));
+        paint_sys_ring(img, x + 82, y + 28, cpu, "CPU");
+        let chart_x = x + w - 130;
+        paint_spark(img, chart_x, y + 10, 72, 36, &live.net_down, &live.net_up);
+        text(
+            img,
+            chart_x + 76,
+            y + 12,
+            50,
+            14,
+            &format!("↓ {}", format_rate(s.net_down_bps)),
+            ACCENT,
+            9,
+            true,
+        );
+        text(
+            img,
+            chart_x + 76,
+            y + 28,
+            50,
+            14,
+            &format!("↑ {}", format_rate(s.net_up_bps)),
+            [82, 183, 136, 255],
+            9,
+            true,
+        );
+        y + h
+    }
+
     fn paint_fence(&mut self, img: &mut RgbaImage, live: &Live, left_w: i32, css_w: i32, css_h: i32) {
         let x0 = left_w + 5;
         let y0 = 4;
         let inner_w = css_w - left_w - 10;
         let mut y = y0;
+        y = self.paint_fence_toolbar(img, x0, y, inner_w);
+        if let Overlay::FenceSearch { query, selected } = self.overlay.clone() {
+            self.paint_fence_search(img, live, x0, y, inner_w, css_h, &query, selected);
+            return;
+        }
+        if let Overlay::ConfirmRestore = self.overlay {
+            self.paint_confirm_restore(img, x0, y, inner_w);
+            return;
+        }
         if !live.recent.is_empty() {
             let recent_items: Vec<FenceItemDto> = live
                 .recent
@@ -626,16 +859,17 @@ impl Board {
             let box_h = 18 + used_rows * 42 + 4;
             fill_round_rect(img, x0, y, inner_w, box_h, 8, CARD);
             stroke_round_rect(img, x0, y, inner_w, box_h, 8, [26, 35, 50, 36]);
+            text(img, x0 + 4, y + 2, inner_w - 36, 14, &fence.name, INK_SOFT, 8, true);
             text(
                 img,
-                x0 + 4,
+                x0 + inner_w - 32,
                 y + 2,
-                inner_w - 8,
+                28,
                 14,
-                &format!("{}  {}", fence.name, fence.items.len()),
-                INK_SOFT,
+                &format!("{} {}", fence.items.len(), if fence.collapsed { "›" } else { "˅" }),
+                [139, 156, 179, 255],
                 8,
-                true,
+                false,
             );
             self.hits.push(Hit {
                 x: x0,
@@ -661,6 +895,170 @@ impl Board {
         }
     }
 
+    fn paint_fence_toolbar(&mut self, img: &mut RgbaImage, x0: i32, y: i32, inner_w: i32) -> i32 {
+        let btn = 22;
+        let gap = 4;
+        let total = btn * 4 + gap * 3;
+        let mut bx = x0 + inner_w - total;
+        let actions: [Option<Action>; 4] = [
+            Some(Action::OpenSearch),
+            None, // autostart: visual only in preview
+            Some(Action::ConfirmRestore),
+            Some(Action::OpenCmdk),
+        ];
+        for (i, action) in actions.into_iter().enumerate() {
+            let on = i == 1;
+            if on {
+                fill_round_rect(img, bx, y, btn, btn, 6, [45, 106, 79, 46]);
+                stroke_round_rect(img, bx, y, btn, btn, 6, [45, 106, 79, 115]);
+            } else {
+                fill_round_rect(img, bx, y, btn, btn, 6, [255, 255, 255, 128]);
+                stroke_round_rect(img, bx, y, btn, btn, 6, [26, 35, 50, 31]);
+            }
+            let ink = if on { ACCENT } else { INK_SOFT };
+            match i {
+                0 => {
+                    fill_ring(img, bx + 10, y + 10, 6, 4, 0.0, 1.0, ink);
+                    fill_rect(img, bx + 14, y + 14, 4, 2, ink);
+                }
+                1 => {
+                    fill_rect(img, bx + 10, y + 5, 2, 7, ink);
+                    fill_ring(img, bx + 11, y + 12, 7, 5, 0.15, 0.7, ink);
+                }
+                2 => {
+                    fill_ring(img, bx + 11, y + 11, 7, 5, 0.15, 0.7, ink);
+                    fill_rect(img, bx + 6, y + 5, 5, 2, ink);
+                }
+                _ => {
+                    fill_rect(img, bx + 6, y + 7, 10, 2, ink);
+                    fill_rect(img, bx + 6, y + 10, 7, 2, ink);
+                    fill_rect(img, bx + 6, y + 13, 10, 2, ink);
+                }
+            }
+            if let Some(action) = action {
+                self.hits.push(Hit {
+                    x: bx,
+                    y,
+                    w: btn,
+                    h: btn,
+                    action,
+                });
+            }
+            bx += btn + gap;
+        }
+        y + btn + 4
+    }
+
+    fn paint_fence_search(
+        &mut self,
+        img: &mut RgbaImage,
+        live: &Live,
+        x0: i32,
+        y: i32,
+        inner_w: i32,
+        css_h: i32,
+        query: &str,
+        selected: usize,
+    ) {
+        fill_round_rect(img, x0, y, inner_w, 28, 6, [255, 255, 255, 140]);
+        stroke_round_rect(img, x0, y, inner_w, 28, 6, [45, 106, 79, 115]);
+        let shown = if query.is_empty() {
+            "搜索图标…  /".into()
+        } else {
+            format!("{query}|")
+        };
+        text(img, x0 + 8, y + 6, inner_w - 16, 16, &shown, INK, 10, false);
+        let q = query.trim().to_lowercase();
+        let mut hits: Vec<(String, FenceItemDto)> = Vec::new();
+        if !q.is_empty() {
+            for f in &live.fences {
+                for it in &f.items {
+                    if it.label.to_lowercase().contains(&q) {
+                        hits.push((f.name.clone(), it.clone()));
+                    }
+                }
+            }
+        }
+        let mut iy = y + 36;
+        if q.is_empty() {
+            text(img, x0 + 8, iy + 20, inner_w - 16, 16, "输入关键字搜索图标", INK_SOFT, 10, false);
+            return;
+        }
+        if hits.is_empty() {
+            text(
+                img,
+                x0 + 8,
+                iy + 20,
+                inner_w - 16,
+                16,
+                &format!("无匹配「{}」", query.trim()),
+                INK_SOFT,
+                10,
+                false,
+            );
+            return;
+        }
+        text(
+            img,
+            x0 + 8,
+            iy,
+            inner_w - 16,
+            14,
+            &format!("{} 个结果", hits.len()),
+            ACCENT,
+            9,
+            true,
+        );
+        iy += 16;
+        for (i, (cat, item)) in hits.iter().take(10).enumerate() {
+            if iy + 36 > css_h {
+                break;
+            }
+            let hot = i == selected;
+            fill_round_rect(
+                img,
+                x0,
+                iy,
+                inner_w,
+                34,
+                8,
+                if hot {
+                    [45, 106, 79, 31]
+                } else {
+                    [255, 255, 255, 210]
+                },
+            );
+            self.paint_fence_item(img, item, x0 + 4, iy + 2, 42);
+            text(img, x0 + 50, iy + 6, inner_w - 60, 14, &item.label, INK, 10, true);
+            text(img, x0 + 50, iy + 18, inner_w - 60, 12, cat, INK_SOFT, 8, false);
+            iy += 38;
+        }
+    }
+
+    fn paint_confirm_restore(&mut self, img: &mut RgbaImage, x0: i32, y: i32, inner_w: i32) {
+        fill_round_rect(img, x0, y, inner_w, 90, 10, CARD);
+        stroke_round_rect(img, x0, y, inner_w, 90, 10, [26, 35, 50, 40]);
+        text(img, x0 + 10, y + 12, inner_w - 20, 18, "把图标还原回系统桌面？", INK, 12, true);
+        fill_round_rect(img, x0 + 10, y + 48, 70, 26, 6, [26, 35, 50, 20]);
+        text(img, x0 + 10, y + 52, 70, 18, "取消", INK_SOFT, 10, true);
+        fill_round_rect(img, x0 + inner_w - 80, y + 48, 70, 26, 6, ACCENT);
+        text(img, x0 + inner_w - 80, y + 52, 70, 18, "还原", [248, 250, 252, 255], 10, true);
+        self.hits.push(Hit {
+            x: x0 + 10,
+            y: y + 48,
+            w: 70,
+            h: 26,
+            action: Action::CloseOverlay,
+        });
+        self.hits.push(Hit {
+            x: x0 + inner_w - 80,
+            y: y + 48,
+            w: 70,
+            h: 26,
+            action: Action::RestoreDesktop,
+        });
+    }
+
     fn paint_fence_block(
         &mut self,
         img: &mut RgbaImage,
@@ -682,16 +1080,17 @@ impl Board {
         let box_h = 18 + used_rows * 42 + 4;
         fill_round_rect(img, x0, y, inner_w, box_h, 8, [45, 106, 79, 20]);
         stroke_round_rect(img, x0, y, inner_w, box_h, 8, [45, 106, 79, 51]);
+        text(img, x0 + 4, y + 2, inner_w - 36, 14, name, INK_SOFT, 8, true);
         text(
             img,
-            x0 + 4,
+            x0 + inner_w - 28,
             y + 2,
-            inner_w - 8,
+            24,
             14,
-            &format!("{name}  {}", items.len()),
-            INK_SOFT,
+            &items.len().to_string(),
+            [139, 156, 179, 255],
             8,
-            true,
+            false,
         );
         if !collapsed {
             let col_w = (inner_w - 12) / 4;
@@ -719,7 +1118,7 @@ impl Board {
             let ch = item.label.chars().next().unwrap_or('?').to_string();
             text(img, icon_x, y + 6, 24, 16, &ch, INK, 10, true);
         }
-        text(img, x, y + 28, w, 12, &item.label, INK_SOFT, 8, false);
+        text(img, x, y + 28, w, 12, &clip_label(&item.label, 8), INK_SOFT, 8, false);
         self.hits.push(Hit {
             x,
             y,
@@ -854,6 +1253,7 @@ impl Board {
                     action: Action::Reveal(path),
                 });
             }
+            Overlay::FenceSearch { .. } | Overlay::ConfirmRestore => {}
         }
     }
 
@@ -921,6 +1321,34 @@ impl Board {
                 let _ = crate::domain::fence::ops::fence_reveal(path);
                 self.overlay = Overlay::None;
             }
+            Action::MusicToggle => {
+                let _ = crate::domain::qqmusic::qqmusic_toggle();
+            }
+            Action::MusicNext => {
+                let _ = crate::domain::qqmusic::qqmusic_next();
+            }
+            Action::MusicPrev => {
+                let _ = crate::domain::qqmusic::qqmusic_prev();
+            }
+            Action::MusicLaunch => {
+                let _ = crate::domain::qqmusic::qqmusic_launch();
+            }
+            Action::OpenCmdk => self.open_cmdk(),
+            Action::OpenSearch => {
+                self.overlay = Overlay::FenceSearch {
+                    query: String::new(),
+                    selected: 0,
+                };
+                zorder_keyboard(true);
+            }
+            Action::ConfirmRestore => {
+                self.overlay = Overlay::ConfirmRestore;
+            }
+            Action::RestoreDesktop => {
+                // Preview must not write production desktop / HideIcons.
+                self.overlay = Overlay::None;
+            }
+            Action::CloseOverlay => self.close_overlay(),
         }
     }
 
@@ -967,6 +1395,29 @@ impl Board {
             self.close_overlay();
             return;
         }
+        if matches!((&self.overlay, key), (Overlay::FenceSearch { .. }, OverlayKey::Enter)) {
+            let (query, selected) = match &self.overlay {
+                Overlay::FenceSearch { query, selected } => (query.clone(), *selected),
+                _ => (String::new(), 0),
+            };
+            let q = query.trim().to_lowercase();
+            let live = self.live.lock().ok().map(|g| g.clone()).unwrap_or_default();
+            let mut hits = Vec::new();
+            for f in &live.fences {
+                for it in &f.items {
+                    if it.label.to_lowercase().contains(&q) {
+                        hits.push(it.clone());
+                    }
+                }
+            }
+            if let Some(item) = hits.get(selected) {
+                self.run(Action::Launch {
+                    path: item.path.clone(),
+                    id: item.id.clone(),
+                });
+            }
+            return;
+        }
         if matches!((&self.overlay, key), (Overlay::Cmdk { .. }, OverlayKey::Enter)) {
             let row = match self.overlay {
                 Overlay::Cmdk { selected, .. } => selected,
@@ -1009,6 +1460,20 @@ impl Board {
             (Overlay::RemindAdd { title }, OverlayKey::Char(c)) => title.push(c),
             (Overlay::RemindAdd { title }, OverlayKey::Backspace) => {
                 title.pop();
+            }
+            (Overlay::FenceSearch { query, selected }, OverlayKey::Char(c)) => {
+                query.push(c);
+                *selected = 0;
+            }
+            (Overlay::FenceSearch { query, selected }, OverlayKey::Backspace) => {
+                query.pop();
+                *selected = 0;
+            }
+            (Overlay::FenceSearch { selected, .. }, OverlayKey::Up) => {
+                *selected = selected.saturating_sub(1);
+            }
+            (Overlay::FenceSearch { selected, .. }, OverlayKey::Down) => {
+                *selected = selected.saturating_add(1);
             }
             _ => {}
         }
@@ -1061,18 +1526,120 @@ fn paint_bar_row(img: &mut RgbaImage, x: i32, y: i32, w: i32, title: &str, used:
     }
 }
 
+fn github_sync_hint() -> String {
+    let Ok(dir) = crate::paths::app_data_dir() else {
+        return String::new();
+    };
+    let Ok(meta) = std::fs::metadata(dir.join("github-cache.json")) else {
+        return String::new();
+    };
+    let Ok(modified) = meta.modified() else {
+        return String::new();
+    };
+    let dt: chrono::DateTime<Local> = modified.into();
+    format!("同步 {:02}:{:02}", dt.hour(), dt.minute())
+}
+
+fn format_mem_sub(used: u64, total: u64) -> String {
+    let g = |n: u64| {
+        let v = n as f64 / 1024.0 / 1024.0 / 1024.0;
+        if v >= 10.0 {
+            format!("{:.0}", v)
+        } else {
+            format!("{:.1}", v)
+        }
+    };
+    format!("{}/{}G", g(used), g(total))
+}
+
+fn format_rate(bps: f64) -> String {
+    if !bps.is_finite() || bps < 0.0 {
+        return "0".into();
+    }
+    if bps < 1000.0 {
+        return format!("{}", bps.round() as i64);
+    }
+    if bps < 1_000_000.0 {
+        let k = bps / 1000.0;
+        if k >= 10.0 {
+            format!("{}K", k.round() as i64)
+        } else {
+            format!("{k:.1}K")
+        }
+    } else {
+        let m = bps / 1_000_000.0;
+        if m >= 10.0 {
+            format!("{}M", m.round() as i64)
+        } else {
+            format!("{m:.1}M")
+        }
+    }
+}
+
+fn clip_label(s: &str, max_chars: usize) -> String {
+    let n = s.chars().count();
+    if n <= max_chars {
+        return s.to_string();
+    }
+    format!("{}…", s.chars().take(max_chars.saturating_sub(1)).collect::<String>())
+}
+
+fn paint_sys_ring(img: &mut RgbaImage, cx: i32, cy: i32, pct: f32, sub: &str) {
+    let pct = pct.clamp(0.0, 100.0);
+    fill_ring(img, cx, cy, 22, 16, 0.0, 1.0, [26, 35, 50, 36]);
+    fill_ring(img, cx, cy, 22, 16, 0.0, pct / 100.0, ACCENT);
+    text_mono(
+        img,
+        cx - 14,
+        cy - 9,
+        28,
+        12,
+        &format!("{}%", pct.round() as i32),
+        INK,
+        9,
+        true,
+    );
+    text(img, cx - 16, cy + 3, 32, 10, sub, [26, 35, 50, 115], 7, false);
+}
+
+fn paint_spark(img: &mut RgbaImage, x: i32, y: i32, w: i32, h: i32, down: &[f64], up: &[f64]) {
+    fill_rect(img, x, y + h - 1, w, 1, [26, 35, 50, 26]);
+    let n = down.len().max(up.len()).max(2);
+    let peak = down
+        .iter()
+        .chain(up.iter())
+        .copied()
+        .fold(1.0_f64, f64::max)
+        .max(1.0);
+    let mut plot = |series: &[f64], color: [u8; 4]| {
+        if series.len() < 2 {
+            return;
+        }
+        for i in 0..series.len() {
+            let px = x + (i as i32 * (w - 1)) / (n as i32 - 1).max(1);
+            let t = (series[i] / peak).clamp(0.0, 1.0);
+            let py = y + h - 2 - ((h - 4) as f64 * t).round() as i32;
+            fill_rect(img, px, py, 2, 2, color);
+        }
+    };
+    plot(down, ACCENT);
+    plot(up, [82, 183, 136, 255]);
+}
+
 fn paint_contrib(img: &mut RgbaImage, x: i32, y: i32, w: i32, snap: &GithubSnapshotDto) {
     let cell = 5i32;
     let gap = 2i32;
     let stride = cell + gap;
     let max_cols = (w / stride).max(1) as usize;
     let start = snap.weeks.len().saturating_sub(max_cols);
+    let cols = snap.weeks.len().saturating_sub(start) as i32;
+    let ox = x + (w - cols * stride).max(0);
     for (wi, week) in snap.weeks.iter().skip(start).enumerate() {
         for (d, lv) in week.iter().take(7).enumerate() {
             let c = CONTRIB[(*lv as usize).min(4)];
             fill_rect(
                 img,
-                x + (wi as i32) * stride,
+                ox + (wi as i32) * stride,
                 y + (d as i32) * stride,
                 cell,
                 cell,

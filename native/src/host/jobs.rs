@@ -21,6 +21,8 @@ pub fn kick_boot_fetches(live: Arc<Mutex<Live>>) {
     spawn_multica(live.clone());
     spawn_leetcode(live.clone());
     spawn_icons(live.clone());
+    spawn_music(live.clone());
+    spawn_sys(live.clone());
     kick_fence_watch(live);
 }
 
@@ -34,6 +36,8 @@ pub fn on_tick(tick: &Tick, live: Arc<Mutex<Live>>) {
             "leetcode-daily" => spawn_leetcode(live),
             "remind" => spawn_remind(live),
             "fence" => spawn_fences(live),
+            "qq-music" => spawn_music(live),
+            "sys-res" => spawn_sys(live),
             _ => {}
         },
         Tick::ZOrder => {}
@@ -132,6 +136,40 @@ fn spawn_fences(live: Arc<Mutex<Live>>) {
             }
             window::request_repaint();
         }
+    });
+}
+
+fn spawn_music(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        let np = block_on(crate::domain::qqmusic::qqmusic_now_playing());
+        let art = np
+            .artwork_path
+            .as_ref()
+            .and_then(|p| image::open(p).ok())
+            .map(|im| {
+                image::imageops::resize(&im.to_rgba8(), 44, 44, image::imageops::FilterType::Triangle)
+            });
+        if let Ok(mut g) = live.lock() {
+            g.music = Some(np);
+            g.music_art = art;
+        }
+        window::request_repaint();
+    });
+}
+
+fn spawn_sys(live: Arc<Mutex<Live>>) {
+    std::thread::spawn(move || {
+        let snap = crate::domain::sys_res::sys_res_snapshot_now();
+        if let Ok(mut g) = live.lock() {
+            g.net_down.push(snap.net_down_bps);
+            g.net_up.push(snap.net_up_bps);
+            if g.net_down.len() > 36 {
+                g.net_down.remove(0);
+                g.net_up.remove(0);
+            }
+            g.sys = Some(snap);
+        }
+        window::request_repaint();
     });
 }
 

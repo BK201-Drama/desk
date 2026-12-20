@@ -152,6 +152,56 @@ pub fn blit_round(dst: &mut RgbaImage, src: &RgbaImage, x: i32, y: i32, r: i32) 
     }
 }
 
+/// `start`/`sweep` in turns, 0 = 12 o'clock, clockwise. 1.0 = full ring.
+pub fn fill_ring(
+    img: &mut RgbaImage,
+    cx: i32,
+    cy: i32,
+    r_outer: i32,
+    r_inner: i32,
+    start: f32,
+    sweep: f32,
+    c: [u8; 4],
+) {
+    if r_outer <= 0 || sweep <= 0.0 {
+        return;
+    }
+    let (iw, ih) = (img.width() as i32, img.height() as i32);
+    let ro = r_outer as f32;
+    let ri = r_inner.max(0) as f32;
+    let a0 = -std::f32::consts::FRAC_PI_2 + start * std::f32::consts::TAU;
+    let sweep = sweep.clamp(0.0, 1.0);
+    let a1 = a0 + sweep * std::f32::consts::TAU;
+    let x1 = (cx - r_outer).max(0);
+    let y1 = (cy - r_outer).max(0);
+    let x2 = (cx + r_outer + 1).min(iw);
+    let y2 = (cy + r_outer + 1).min(ih);
+    for yy in y1..y2 {
+        for xx in x1..x2 {
+            let dx = xx as f32 + 0.5 - cx as f32;
+            let dy = yy as f32 + 0.5 - cy as f32;
+            let d = (dx * dx + dy * dy).sqrt();
+            if d > ro + 0.45 || d < ri - 0.45 {
+                continue;
+            }
+            let mut ang = dy.atan2(dx);
+            while ang < a0 {
+                ang += std::f32::consts::TAU;
+            }
+            if ang > a1 + 0.02 {
+                continue;
+            }
+            let edge = (ro + 0.5 - d).clamp(0.0, 1.0) * (d - (ri - 0.5)).clamp(0.0, 1.0);
+            if edge < 0.02 {
+                continue;
+            }
+            let mut col = c;
+            col[3] = ((col[3] as f32) * edge).round() as u8;
+            blend(img, xx as u32, yy as u32, col);
+        }
+    }
+}
+
 pub fn blit(dst: &mut RgbaImage, src: &RgbaImage, x: i32, y: i32) {
     for (sy, row) in src.enumerate_rows() {
         for (sx, _, p) in row {
@@ -298,19 +348,19 @@ fn gdi_text_mask(w: i32, h: i32, s: &str, px: i32, semibold: bool, mono: bool) -
         };
         let _ = SetBkMode(hdc, TRANSPARENT);
         let _ = SetTextColor(hdc, COLORREF(0x000000));
-        let mut buf: Vec<u16> = s.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut buf: Vec<u16> = s.encode_utf16().collect();
         let mut rc = RECT {
             left: 0,
             top: 0,
             right: w,
             bottom: h,
         };
-        let _ = DrawTextW(
-            hdc,
-            &mut buf,
-            &mut rc,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS,
-        );
+        let flags = if mono {
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX
+        } else {
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS
+        };
+        let _ = DrawTextW(hdc, &mut buf, &mut rc, flags);
         if let Some(of) = old_font {
             let _ = SelectObject(hdc, of);
         }
