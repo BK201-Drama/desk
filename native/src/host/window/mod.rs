@@ -80,7 +80,22 @@ impl DeskWindow {
             HWND_RAW.store(hwnd.0 as isize, Ordering::SeqCst);
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             zorder::hide_from_taskbar(hwnd.0 as isize);
-            zorder::sink_if_needed(hwnd.0 as isize);
+            if board.compare {
+                use windows::Win32::UI::WindowsAndMessaging::{
+                    SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                };
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            } else {
+                zorder::sink_if_needed(hwnd.0 as isize);
+            }
             present_board(&mut board, hwnd)?;
             *BOARD.lock().map_err(|e| e.to_string())? = Some(board);
             register_hotkeys(hwnd);

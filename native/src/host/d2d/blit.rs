@@ -111,6 +111,19 @@ impl Frame {
         self.draw_bitmap_full(&bmp);
     }
 
+    /// Draw a previously uploaded frost bitmap. False = cache miss, bake again.
+    pub fn draw_glass_key(&self, key: &str) -> bool {
+        let Some(bmp) = self.bitmaps.borrow().get(key).cloned() else {
+            return false;
+        };
+        self.draw_bitmap_full(&bmp);
+        true
+    }
+
+    pub fn forget_bitmaps_prefix(&self, prefix: &str) {
+        self.bitmaps.borrow_mut().retain(|k, _| !k.starts_with(prefix));
+    }
+
     pub fn draw_hwnd_bitmap(&self, pixels: &RgbaImage) {
         let Some(bmp) = self.bitmap_from_rgba(pixels) else {
             return;

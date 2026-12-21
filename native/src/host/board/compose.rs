@@ -57,46 +57,8 @@ impl Board {
         dlog("compose: frame");
         frame.begin();
         frame.set_css_zoom();
-        if let Some(glass) = self.glass.as_mut() {
-            dlog("compose: glass ensure");
-            let prepared = glass.ensure(GlassParams {
-                theme: self.theme,
-                tint: self.tint,
-                tint_rgb: self.tint_rgb,
-                width: self.w.max(1) as u32,
-                height: self.h.max(1) as u32,
-                zoom: zoom(),
-            });
-            let night = matches!(self.theme, Theme::Night);
-            let gkey = format!(
-                "glass:{}:{}:{:?}:{}x{}:{:08x}",
-                night,
-                self.tint,
-                self.tint_rgb,
-                self.w,
-                self.h,
-                zoom().to_bits()
-            );
-            dlog("compose: glass draw");
-            frame.draw_glass_cached(&prepared.pixels, &gkey);
-        } else {
-            // `.board { background: var(--glass) }` — keep alpha so DWM can
-            // still show wallpaper if capture failed. Solid 255 is plastic.
-            fill_rect(&mut frame, 0, 0, css_w, css_h, GLASS);
-        }
-
         let left_w = ((css_w as f32) * 1.2 / 2.1).round() as i32;
-        fill_rect(&mut frame, left_w, 0, css_w - left_w, css_h, RIGHT_BG);
-        // .pane-info border-right: 1px solid rgba(26,35,50,0.1)
-        fill_rect(&mut frame, left_w - 1, 0, 1, css_h, [26, 35, 50, 26]);
-        // Flush the static backdrop so partial repaints can restore from it.
-        frame.end()?;
-        let mut bg = Vec::new();
-        frame.copy_bgra_into(&mut bg);
-        self.bg_bgra = Some(bg);
-
-        frame.begin_keep();
-        frame.set_css_zoom();
+        self.paint_static_backdrop(&mut frame, css_w, css_h, left_w);
         let live = self.live.lock().ok().map(|g| g.clone()).unwrap_or_default();
         dlog("compose: left");
         self.hit_layer = 0;
@@ -130,10 +92,83 @@ impl Board {
     }
 
     pub(super) fn can_partial(&self) -> bool {
-        if self.bg_bgra.is_none() {
-            return false;
-        }
         matches!(&self.gpu, Some(f) if f.hwnd_w == self.w && f.hwnd_h == self.h)
+    }
+
+    fn glass_params(&self) -> GlassParams {
+        GlassParams {
+            theme: self.theme,
+            tint: self.tint,
+            tint_rgb: self.tint_rgb,
+            width: self.w.max(1) as u32,
+            height: self.h.max(1) as u32,
+            zoom: zoom(),
+        }
+    }
+
+    fn glass_key(&self) -> String {
+        format!(
+            "glass:{}:{}:{:?}:{}x{}:{:08x}",
+            matches!(self.theme, Theme::Night),
+            self.tint,
+            self.tint_rgb,
+            self.w,
+            self.h,
+            zoom().to_bits()
+        )
+    }
+
+    fn bake_glass_pixels(&mut self, params: GlassParams) -> Option<RgbaImage> {
+        if let Some(g) = self.glass.as_mut() {
+            if g.ensure(params.clone()).is_some() {
+                if let Some(px) = g.take_pixels() {
+                    return Some(px);
+                }
+            }
+        }
+        let img = load_glass_crop(self.x, self.y, self.w, self.h, self.compare)?;
+        match self.glass.as_mut() {
+            Some(g) => g.replace_source(img),
+            None => self.glass = Some(Glass::from_image(img)),
+        }
+        let g = self.glass.as_mut()?;
+        g.ensure(params)?;
+        g.take_pixels()
+    }
+
+    fn blit_frost(&mut self, frame: &mut Frame, css_w: i32, css_h: i32) {
+        let gkey = self.glass_key();
+        if frame.draw_glass_key(&gkey) {
+            return;
+        }
+        let params = self.glass_params();
+        if let Some(pixels) = self.bake_glass_pixels(params) {
+            if pixels.width() > 0 {
+                frame.forget_bitmaps_prefix("glass:");
+                frame.draw_glass_cached(&pixels, &gkey);
+                if let Some(g) = self.glass.as_mut() {
+                    g.release_cpu();
+                }
+                return;
+            }
+        }
+        // `.board { background: var(--glass) }` — keep alpha so DWM can
+        // still show wallpaper if capture failed. Solid 255 is plastic.
+        fill_rect(frame, 0, 0, css_w, css_h, GLASS);
+    }
+
+    fn paint_static_backdrop(
+        &mut self,
+        frame: &mut Frame,
+        css_w: i32,
+        css_h: i32,
+        left_w: i32,
+    ) {
+        dlog("compose: glass draw");
+        self.blit_frost(frame, css_w, css_h);
+        fill_rect(frame, left_w, 0, css_w - left_w, css_h, RIGHT_BG);
+        // .pane-info border-right: 1px solid rgba(26,35,50,0.1)
+        fill_rect(frame, left_w - 1, 0, 1, css_h, [26, 35, 50, 26]);
     }
 
     pub fn compose_partial(&mut self, rect: CssRect) -> Result<(), String> {
@@ -155,9 +190,6 @@ impl Board {
         }
         let r: CssRect = (x0, y0, x1 - x0, y1 - y0);
         let mut frame = self.gpu.take().unwrap();
-        let bg = self.bg_bgra.take().unwrap();
-        frame.restore_rect_bgra(&bg, r.0 as f32, r.1 as f32, r.2 as f32, r.3 as f32);
-        self.bg_bgra = Some(bg);
 
         let z = frame.zoom;
         let sx0 = (r.0 as f32 * z).floor() / z;
@@ -167,6 +199,8 @@ impl Board {
         frame.begin_keep();
         frame.set_css_zoom();
         frame.push_clip(sx0, sy0, sx1 - sx0, sy1 - sy0);
+        let left_w = ((css_w as f32) * 1.2 / 2.1).round() as i32;
+        self.paint_static_backdrop(&mut frame, css_w, css_h, left_w);
         let rebuild_layer = self.partial_hits_layer.take();
         if let Some(layer) = rebuild_layer {
             if layer == 0 || layer == 255 {
@@ -200,7 +234,6 @@ impl Board {
         }
         self.paint_clip = Some(r);
         let live = self.live.lock().ok().map(|g| g.clone()).unwrap_or_default();
-        let left_w = ((css_w as f32) * 1.2 / 2.1).round() as i32;
         if rects_intersect(r, (0, 0, left_w, css_h)) {
             self.hit_layer = 0;
             self.hit_clip = None;

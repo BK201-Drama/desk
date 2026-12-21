@@ -124,7 +124,7 @@ pub fn dump_png(path: &std::path::Path) -> Result<(), String> {
 /// Isolated mutex so leftover `desk.exe` can coexist. `--takeover` is ignored.
 #[cfg(windows)]
 pub fn run_shell(_takeover: bool, compare: bool) -> Result<(), String> {
-    let _mutex = mutex::InstanceMutex::acquire()?;
+    let _mutex = mutex::InstanceMutex::acquire(compare)?;
     let dir = crate::paths::app_data_dir()?;
     let (mut app, mut store, mut cache) = App::compose(&dir)?;
     let state = store.get().clone();
@@ -176,7 +176,9 @@ pub fn run_shell(_takeover: bool, compare: bool) -> Result<(), String> {
             match t {
                 Tick::ZOrder => {
                     let t0 = std::time::Instant::now();
-                    zorder::sink_if_needed(window.hwnd_isize());
+                    if !compare {
+                        zorder::sink_if_needed(window.hwnd_isize());
+                    }
                     if window::profile_enabled() {
                         eprintln!("zorder_ms={:.2}", t0.elapsed().as_secs_f64() * 1000.0);
                     }

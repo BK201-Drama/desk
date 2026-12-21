@@ -29,7 +29,7 @@ pub struct Prepared {
 }
 
 pub struct Glass {
-    source: RgbaImage,
+    source: Option<RgbaImage>,
     generation: u64,
     last_gen: Option<u64>,
     last_params: Option<GlassParams>,
@@ -40,7 +40,7 @@ pub struct Glass {
 impl Glass {
     pub fn from_image(source: RgbaImage) -> Self {
         Self {
-            source,
+            source: Some(source),
             generation: 1,
             last_gen: None,
             last_params: None,
@@ -57,19 +57,57 @@ impl Glass {
         self.blur_count
     }
 
-    pub fn ensure(&mut self, params: GlassParams) -> &Prepared {
+    /// Wallpaper crop + baked CPU pixels. Zero after `release_cpu`.
+    pub fn cpu_bytes(&self) -> usize {
+        let src = self
+            .source
+            .as_ref()
+            .map(|i| i.as_raw().len())
+            .unwrap_or(0);
+        let baked = self
+            .last
+            .as_ref()
+            .map(|p| p.pixels.as_raw().len())
+            .unwrap_or(0);
+        src + baked
+    }
+
+    /// Drop the wallpaper crop and baked CPU copy. The D2D bitmap stays.
+    pub fn release_cpu(&mut self) {
+        self.source = None;
+        if let Some(p) = self.last.as_mut() {
+            p.pixels = RgbaImage::new(0, 0);
+        }
+    }
+
+    pub fn take_pixels(&mut self) -> Option<RgbaImage> {
+        let p = self.last.as_mut()?;
+        if p.pixels.width() == 0 {
+            return None;
+        }
+        Some(std::mem::replace(&mut p.pixels, RgbaImage::new(0, 0)))
+    }
+
+    pub fn replace_source(&mut self, source: RgbaImage) {
+        self.source = Some(source);
+        self.invalidate();
+    }
+
+    /// `None` if a bake is needed but the wallpaper crop was already dropped.
+    pub fn ensure(&mut self, params: GlassParams) -> Option<&Prepared> {
         if self.last.is_some()
             && self.last_gen == Some(self.generation)
             && self.last_params.as_ref() == Some(&params)
         {
-            return self.last.as_ref().unwrap();
+            return self.last.as_ref();
         }
-        let prepared = prepare(&self.source, &params);
+        let source = self.source.as_ref()?;
+        let prepared = prepare(source, &params);
         self.blur_count += 1;
         self.last_gen = Some(self.generation);
         self.last_params = Some(params);
         self.last = Some(prepared);
-        self.last.as_ref().unwrap()
+        self.last.as_ref()
     }
 }
 
@@ -161,27 +199,31 @@ mod tests {
     #[test]
     fn day_night_radius_sat_and_tint() {
         let mut g = Glass::from_image(fake_wall());
-        let day = g.ensure(GlassParams {
-            theme: Theme::Day,
-            tint: true,
-            tint_rgb: (20, 80, 160),
-            width: 32,
-            height: 32,
-            zoom: 1.0,
-        });
+        let day = g
+            .ensure(GlassParams {
+                theme: Theme::Day,
+                tint: true,
+                tint_rgb: (20, 80, 160),
+                width: 32,
+                height: 32,
+                zoom: 1.0,
+            })
+            .expect("day bake");
         assert_eq!(day.blur_px, DAY_BLUR);
         assert_eq!(day.sat, DAY_SAT);
         assert_eq!(day.tint_alpha, DAY_TINT_ALPHA);
 
         g.invalidate();
-        let night = g.ensure(GlassParams {
-            theme: Theme::Night,
-            tint: true,
-            tint_rgb: (20, 80, 160),
-            width: 32,
-            height: 32,
-            zoom: 1.0,
-        });
+        let night = g
+            .ensure(GlassParams {
+                theme: Theme::Night,
+                tint: true,
+                tint_rgb: (20, 80, 160),
+                width: 32,
+                height: 32,
+                zoom: 1.0,
+            })
+            .expect("night bake");
         assert_eq!(night.blur_px, NIGHT_BLUR);
         assert_eq!(night.sat, NIGHT_SAT);
         assert_eq!(night.tint_alpha, NIGHT_TINT_ALPHA);
@@ -198,9 +240,9 @@ mod tests {
             height: 24,
             zoom: 1.0,
         };
-        g.ensure(p.clone());
+        g.ensure(p.clone()).expect("first bake");
         let n = g.blur_count();
-        g.ensure(p);
+        g.ensure(p).expect("cache hit");
         assert_eq!(g.blur_count(), n);
         g.invalidate();
         g.ensure(GlassParams {
@@ -210,7 +252,48 @@ mod tests {
             width: 24,
             height: 24,
             zoom: 1.0,
-        });
+        })
+        .expect("rebake");
+        assert_eq!(g.blur_count(), n + 1);
+    }
+
+    fn day_params(w: u32, h: u32) -> GlassParams {
+        GlassParams {
+            theme: Theme::Day,
+            tint: false,
+            tint_rgb: (0, 0, 0),
+            width: w,
+            height: h,
+            zoom: 1.0,
+        }
+    }
+
+    #[test]
+    fn release_cpu_drops_source_and_prepared_pixels() {
+        let mut g = Glass::from_image(fake_wall());
+        g.ensure(day_params(24, 24)).expect("source");
+        assert!(g.cpu_bytes() > 24 * 24 * 4, "held source+prepared before release");
+        g.release_cpu();
+        assert_eq!(g.cpu_bytes(), 0);
+        let n = g.blur_count();
+        g.ensure(day_params(24, 24)).expect("cache hit after release");
+        assert_eq!(g.blur_count(), n, "same params must not rebake after release_cpu");
+        assert_eq!(g.cpu_bytes(), 0);
+    }
+
+    #[test]
+    fn rebake_after_release_needs_a_new_source() {
+        let mut g = Glass::from_image(fake_wall());
+        g.ensure(day_params(24, 24)).expect("source");
+        g.release_cpu();
+        g.invalidate();
+        assert!(
+            g.ensure(day_params(24, 24)).is_none(),
+            "no source after release+invalidate"
+        );
+        g.replace_source(fake_wall());
+        let n = g.blur_count();
+        g.ensure(day_params(24, 24)).expect("replaced source");
         assert_eq!(g.blur_count(), n + 1);
     }
 

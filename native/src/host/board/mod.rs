@@ -4,12 +4,12 @@
 
 pub(super) use super::d2d::Frame;
 pub(super) use super::draw::{
-    asc_css, baseline_offset, fill_polygon, fill_rect, fill_round_rect,
-    fill_round_rect_f, force_opaque_interior, line_height_normal, measure_f, pop_clip,
-    punch_round_alpha, push_clip, stroke_arc_butt_f, stroke_arc_f, stroke_ellipse,
-    stroke_inside_round_rect_f, stroke_line, stroke_lines, stroke_path_f, stroke_polyline_f,
-    stroke_round_rect, text, text_ex, text_tracked, x_height_css, ACCENT, CARD, FACE_CODE,
-    FACE_MONO, FACE_SYMBOL, FACE_UI, GLASS, INK, INK_SOFT, MIST, RIGHT_BG,
+    asc_css, baseline_offset, fill_polygon, fill_rect, fill_round_rect, fill_round_rect_f,
+    force_opaque_interior, line_height_normal, measure_f, pop_clip, punch_round_alpha, push_clip,
+    stroke_arc_butt_f, stroke_arc_f, stroke_ellipse, stroke_inside_round_rect_f, stroke_line,
+    stroke_lines, stroke_path_f, stroke_polyline_f, stroke_round_rect, text, text_ex, text_tracked,
+    x_height_css, ACCENT, CARD, FACE_CODE, FACE_MONO, FACE_SYMBOL, FACE_UI, GLASS, INK, INK_SOFT,
+    MIST, RIGHT_BG,
 };
 pub(super) use crate::domain::cursor::CursorUsage;
 pub(super) use crate::domain::fence::{FenceDto, FenceItemDto};
@@ -267,7 +267,6 @@ pub struct Board {
     partial_hits_layer: Option<u8>,
     pub compare: bool,
     gpu: Option<Frame>,
-    bg_bgra: Option<Vec<u8>>,
     partial_rect: Option<CssRect>,
     fence_scroll_y: f32,
     fence_scroll_max: f32,
@@ -288,17 +287,28 @@ pub struct Board {
 }
 
 pub fn dlog(_msg: &str) {}
+
+/// Crop the wallpaper to the board. `--compare` still samples the daily slot
+/// so the frost isn't a bright strip of the wrong desktop.
+pub(super) fn load_glass_crop(
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    compare: bool,
+) -> Option<RgbaImage> {
+    let glass_x = if compare { x.saturating_sub(w + 24) } else { x };
+    crate::domain::wallpaper::capture_desktop_rect(glass_x, y, w, h)
+        .or_else(|| wallpaper_rgba().map(|src| crop_to_window(&src, glass_x, y, w, h)))
+}
+
 impl Board {
     pub fn boot(x: i32, y: i32, w: i32, h: i32, state: &State, compare: bool) -> Self {
         dlog(&format!("boot {} {},{} {}x{}", compare, x, y, w, h));
         let sample = crate::domain::wallpaper::wallpaper_sample();
         let tint_rgb = (sample.r, sample.g, sample.b);
-        // --compare 窗口在右侧，玻璃仍裁原位壁纸，避免亮部把板子洗白。
-        let glass_x = if compare { x.saturating_sub(w + 24) } else { x };
         dlog("boot: crop glass");
-        let glass = crate::domain::wallpaper::capture_desktop_rect(glass_x, y, w, h)
-            .or_else(|| wallpaper_rgba().map(|src| crop_to_window(&src, glass_x, y, w, h)))
-            .map(Glass::from_image);
+        let glass = load_glass_crop(x, y, w, h, compare).map(Glass::from_image);
         dlog("boot: glass ready");
         Self {
             live: Arc::new(Mutex::new(load_live())),
@@ -358,7 +368,6 @@ impl Board {
             partial_hits_layer: None,
             compare,
             gpu: None,
-            bg_bgra: None,
             partial_rect: None,
             fence_scroll_y: 0.0,
             fence_scroll_max: 0.0,
