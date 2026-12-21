@@ -2,10 +2,10 @@
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use sysinfo::{
-    CpuRefreshKind, MemoryRefreshKind, Networks, ProcessRefreshKind, ProcessesToUpdate, System,
-};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use sysinfo::{CpuRefreshKind, MemoryRefreshKind, Networks, System};
+
+use super::sys_census::ProcCensus;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SysResAppDto {
@@ -41,29 +41,18 @@ struct NetPrev {
     at: Instant,
 }
 
-/// 进程表要逐个 `GetProcessTimes`。每 2 秒扫一次大约占掉十分之一个核，
-/// 而环上的应用占比不需要那么密。整机 CPU / 内存 / 网速仍跟着前端轮询走。
-const PROCESS_REFRESH_EVERY: Duration = Duration::from_secs(10);
-
-/// 面板活多久，这份采样器就活多久。CPU% 是两次读数的差，基线留在这里，
-/// 轮询间隔（前端 2s）本身就大于 sysinfo 要求的最小窗口。
+/// 面板活多久，这份采样器就活多久。整机 CPU% 是两次 overview 的差；
+/// 应用切片走一次 NtQuery 缓冲（见 `sys_census`），不再 per-PID GetProcessTimes。
 struct Sampler {
     sys: System,
     /// 第一次的旧值是 0，差出来的是「开机至今」而不是一小段窗口。暖机后再读一次。
     cpu_ready: bool,
     networks: Networks,
     net_prev: Option<NetPrev>,
-    last_process_refresh: Option<Instant>,
+    census: ProcCensus,
 }
 
 static SAMPLER: Mutex<Option<Sampler>> = Mutex::new(None);
-
-/// 环上只用进程名、工作集、CPU%。
-/// `refresh_processes` 的默认还会为每个进程读 exe 和磁盘计数；再配上每次 `System::new()`，
-/// 这两项会在每一拍里对全机进程重做一遍。
-fn panel_process_refresh() -> ProcessRefreshKind {
-    ProcessRefreshKind::nothing().with_memory().with_cpu()
-}
 
 impl Sampler {
     fn new() -> Self {
@@ -72,7 +61,7 @@ impl Sampler {
             cpu_ready: false,
             networks: Networks::new_with_refreshed_list(),
             net_prev: None,
-            last_process_refresh: None,
+            census: ProcCensus::default(),
         }
     }
 
@@ -83,31 +72,13 @@ impl Sampler {
             .refresh_cpu_specifics(CpuRefreshKind::nothing().with_cpu_usage());
     }
 
-    fn refresh_processes(&mut self) {
-        self.sys
-            .refresh_processes_specifics(ProcessesToUpdate::All, true, panel_process_refresh());
-        self.last_process_refresh = Some(Instant::now());
-    }
-
-    fn processes_due(&self) -> bool {
-        match self.last_process_refresh {
-            Some(at) => at.elapsed() >= PROCESS_REFRESH_EVERY,
-            None => true,
-        }
-    }
-
     fn refresh_for_reading(&mut self) {
         self.refresh_overview();
-        let prime = !self.cpu_ready;
-        if prime || self.processes_due() {
-            self.refresh_processes();
-        }
-        if !prime {
+        if self.cpu_ready {
             return;
         }
         std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
         self.refresh_overview();
-        self.refresh_processes();
         self.cpu_ready = true;
     }
 
@@ -187,6 +158,21 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+fn collect_apps(sampler: &mut Sampler) -> Vec<SysResAppDto> {
+    let ncpus = sampler.sys.cpus().len().max(1) as u32;
+    let rows: Vec<ProcRow> = sampler
+        .census
+        .take(ncpus)
+        .into_iter()
+        .map(|n| ProcRow {
+            name: display_name(&n.name),
+            mem_bytes: n.mem_bytes,
+            cpu_pct: n.cpu_pct,
+        })
+        .collect();
+    aggregate_apps(&rows)
+}
+
 fn take_snapshot() -> SysResSnapshotDto {
     let mut guard = SAMPLER.lock().unwrap_or_else(|e| e.into_inner());
     if guard.is_none() {
@@ -195,20 +181,7 @@ fn take_snapshot() -> SysResSnapshotDto {
     let sampler = guard.as_mut().expect("sampler just inserted");
     let (net_down_bps, net_up_bps) = sampler.net_rates();
     sampler.refresh_for_reading();
-
-    // sysinfo 进程 cpu_usage = 「单核 %」(满载一核≈100)；除以逻辑核数 → 整机占比 0–100
-    let ncpus = sampler.sys.cpus().len().max(1) as f32;
-
-    let mut rows = Vec::new();
-    for (_pid, proc_) in sampler.sys.processes() {
-        let name = display_name(&proc_.name().to_string_lossy());
-        rows.push(ProcRow {
-            name,
-            mem_bytes: proc_.memory(),
-            cpu_pct: proc_.cpu_usage() / ncpus,
-        });
-    }
-    let apps = aggregate_apps(&rows);
+    let apps = collect_apps(sampler);
 
     SysResSnapshotDto {
         mem_used_bytes: sampler.sys.used_memory(),
@@ -448,17 +421,6 @@ mod tests {
         assert!(skip_iface("Loopback Pseudo-Interface 1"));
         assert!(skip_iface("lo"));
         assert!(!skip_iface("Ethernet"));
-    }
-
-    #[test]
-    fn panel_refresh_skips_exe_and_disk() {
-        use sysinfo::UpdateKind;
-        let kind = panel_process_refresh();
-        assert!(kind.cpu());
-        assert!(kind.memory());
-        assert!(!kind.disk_usage());
-        assert_eq!(kind.exe(), UpdateKind::Never);
-        assert_eq!(kind.cmd(), UpdateKind::Never);
     }
 
     fn sample_snap(

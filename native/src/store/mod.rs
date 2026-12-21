@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use refresh::{
     default_clock_ms, default_data_ms, default_zorder_ms, migrate_idle_sys_res,
-    migrate_old_factory_refresh, FLUSH_DEBOUNCE_MS,
+    migrate_old_factory_refresh, migrate_sys_res_1s, FLUSH_DEBOUNCE_MS,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,7 +200,8 @@ impl Store {
             from_legacy(dir).unwrap_or_default()
         };
         let migrated = migrate_old_factory_refresh(&mut state.refresh)
-            | migrate_idle_sys_res(&mut state.refresh);
+            | migrate_idle_sys_res(&mut state.refresh)
+            | migrate_sys_res_1s(&mut state.refresh);
         let mut store = Self {
             dir: dir.to_path_buf(),
             state,
@@ -330,7 +331,7 @@ mod tests {
         assert_eq!(v["refresh"]["clockMs"], 15000);
         assert_eq!(v["refresh"]["zorderMs"], 15000);
         assert_eq!(v["refresh"]["data"]["qq-music"], 15000);
-        assert_eq!(v["refresh"]["data"]["sys-res"], 3000);
+        assert_eq!(v["refresh"]["data"]["sys-res"], 1000);
         assert!(v["layout"]["activePreset"].is_string());
     }
 
@@ -356,7 +357,7 @@ mod tests {
         );
         assert_eq!(
             loaded.get().refresh.data.get("sys-res").copied(),
-            Some(3_000)
+            Some(1_000)
         );
         let text = fs::read_to_string(dir.path().join("state.json")).unwrap();
         let v: Value = serde_json::from_str(&text).unwrap();

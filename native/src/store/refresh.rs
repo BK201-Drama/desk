@@ -4,6 +4,8 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 pub const LOCAL_FLOOR_MS: u64 = 3000;
+/// sys-res 普查已是一次 NtQuery，1s 跟得上环，不必跟其它本地插件共用 3s 地板。
+pub const SYS_RES_MS: u64 = 1_000;
 pub const NETWORK_FLOOR_MS: u64 = 300_000;
 pub const FLUSH_DEBOUNCE_MS: u64 = 300;
 
@@ -31,6 +33,18 @@ pub fn clamp_ms(kind: Lane, requested: u64) -> u64 {
         return 0;
     }
     requested.max(kind.floor_ms())
+}
+
+pub fn clamp_data_ms(id: &str, requested: u64) -> u64 {
+    if requested == 0 {
+        return 0;
+    }
+    let floor = if id == "sys-res" {
+        SYS_RES_MS
+    } else {
+        Lane::for_data_id(id).floor_ms()
+    };
+    requested.max(floor)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,7 +88,7 @@ pub fn default_data_ms() -> std::collections::BTreeMap<String, u64> {
     m.insert("leetcode-daily".into(), 3_600_000);
     m.insert("weather-brief".into(), 300_000);
     m.insert("desk-tidy".into(), 60_000);
-    m.insert("sys-res".into(), 3_000);
+    m.insert("sys-res".into(), SYS_RES_MS);
     m.insert("remind".into(), 60_000);
     m
 }
@@ -103,7 +117,7 @@ pub fn migrate_old_factory_refresh(r: &mut crate::store::Refresh) -> bool {
     r.clock_ms = default_clock_ms();
     r.zorder_ms = default_zorder_ms();
     r.data.insert("qq-music".into(), 15_000);
-    r.data.insert("sys-res".into(), LOCAL_FLOOR_MS);
+    r.data.insert("sys-res".into(), SYS_RES_MS);
     true
 }
 
@@ -112,7 +126,16 @@ pub fn migrate_idle_sys_res(r: &mut crate::store::Refresh) -> bool {
     if r.data.get("sys-res").copied() != Some(30_000) {
         return false;
     }
-    r.data.insert("sys-res".into(), LOCAL_FLOOR_MS);
+    r.data.insert("sys-res".into(), SYS_RES_MS);
+    true
+}
+
+/// 3s factory after the last migrate. NtQuery census is cheap enough for 1s.
+pub fn migrate_sys_res_1s(r: &mut crate::store::Refresh) -> bool {
+    if r.data.get("sys-res").copied() != Some(3_000) {
+        return false;
+    }
+    r.data.insert("sys-res".into(), SYS_RES_MS);
     true
 }
 
@@ -125,7 +148,7 @@ pub fn known_data_ids() -> BTreeSet<&'static str> {
 }
 
 pub fn effective_data_ms(id: &str, requested: u64) -> Option<Duration> {
-    let ms = clamp_ms(Lane::for_data_id(id), requested);
+    let ms = clamp_data_ms(id, requested);
     if ms == 0 {
         None
     } else {
@@ -153,7 +176,7 @@ mod tests {
         assert_eq!(r.clock_ms, 15_000);
         assert_eq!(r.zorder_ms, 15_000);
         assert_eq!(r.data.get("qq-music").copied(), Some(15_000));
-        assert_eq!(r.data.get("sys-res").copied(), Some(3_000));
+        assert_eq!(r.data.get("sys-res").copied(), Some(1_000));
         assert_eq!(r.data.get("github").copied(), Some(300_000));
     }
 
@@ -162,6 +185,9 @@ mod tests {
         assert_eq!(clamp_ms(Lane::Local, 1000), 3000);
         assert_eq!(clamp_ms(Lane::Network, 60_000), 300_000);
         assert_eq!(clamp_ms(Lane::Local, 0), 0);
+        assert_eq!(clamp_data_ms("sys-res", 500), 1_000);
+        assert_eq!(clamp_data_ms("sys-res", 1_000), 1_000);
+        assert_eq!(clamp_data_ms("remind", 1_000), 3_000);
     }
 
     #[test]
@@ -171,7 +197,7 @@ mod tests {
         assert_eq!(r.clock_ms, 15_000);
         assert_eq!(r.zorder_ms, 15_000);
         assert_eq!(r.data.get("qq-music").copied(), Some(15_000));
-        assert_eq!(r.data.get("sys-res").copied(), Some(3_000));
+        assert_eq!(r.data.get("sys-res").copied(), Some(1_000));
         assert!(
             !migrate_old_factory_refresh(&mut r),
             "second pass is a no-op"
@@ -183,8 +209,17 @@ mod tests {
         let mut r = Refresh::default();
         r.data.insert("sys-res".into(), 30_000);
         assert!(migrate_idle_sys_res(&mut r));
-        assert_eq!(r.data.get("sys-res").copied(), Some(3_000));
+        assert_eq!(r.data.get("sys-res").copied(), Some(1_000));
         assert!(!migrate_idle_sys_res(&mut r));
+    }
+
+    #[test]
+    fn migrate_3s_sys_res_to_1s() {
+        let mut r = Refresh::default();
+        r.data.insert("sys-res".into(), 3_000);
+        assert!(migrate_sys_res_1s(&mut r));
+        assert_eq!(r.data.get("sys-res").copied(), Some(1_000));
+        assert!(!migrate_sys_res_1s(&mut r));
     }
 
     #[test]

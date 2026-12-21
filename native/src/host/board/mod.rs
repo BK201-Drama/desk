@@ -205,7 +205,8 @@ pub fn load_state_readonly() -> State {
         if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(mut state) = serde_json::from_str::<State>(&text) {
                 let migrated = crate::store::refresh::migrate_old_factory_refresh(&mut state.refresh)
-                    | crate::store::refresh::migrate_idle_sys_res(&mut state.refresh);
+                    | crate::store::refresh::migrate_idle_sys_res(&mut state.refresh)
+                    | crate::store::refresh::migrate_sys_res_1s(&mut state.refresh);
                 if migrated {
                     if let Ok(out) = serde_json::to_string_pretty(&state) {
                         let _ = std::fs::write(&path, out);

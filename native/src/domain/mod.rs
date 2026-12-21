@@ -11,5 +11,6 @@ pub mod qqmusic;
 pub mod recent;
 pub mod remind;
 pub mod stock;
+mod sys_census;
 pub mod sys_res;
 pub mod wallpaper;

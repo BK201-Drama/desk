@@ -1,6 +1,6 @@
 //! TickHub: one poll of due Clock / Data / ZOrder lanes. Intervals come from State.refresh.
 
-use crate::store::refresh::{clamp_ms, Lane};
+use crate::store::refresh::{clamp_data_ms, clamp_ms, Lane};
 use crate::store::State;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -37,7 +37,7 @@ impl TickHub {
         let mut data_ms = BTreeMap::new();
         for p in plugins.iter().filter(|p| p.enabled) {
             let raw = state.refresh.data.get(&p.id).copied().unwrap_or(0);
-            let ms = clamp_ms(Lane::for_data_id(&p.id), raw);
+            let ms = clamp_data_ms(&p.id, raw);
             if ms > 0 {
                 data_ms.insert(p.id.clone(), ms);
             }
@@ -237,6 +237,22 @@ mod tests {
             .poll(3000)
             .iter()
             .any(|t| matches!(t, Tick::Clock(id) if id == "clock")));
+    }
+
+    #[test]
+    fn sys_res_1s_is_not_clamped_to_3s() {
+        let mut state = State::default();
+        state.refresh.data.insert("sys-res".into(), 1_000);
+        let mut hub = TickHub::new(&state, plugins(&[("sys-res", true, false)]), 0);
+        let first = hub.first_data_deadline("sys-res").unwrap();
+        hub.poll(first);
+        let ticks = hub.poll(first + 1_000);
+        assert!(
+            ticks
+                .iter()
+                .any(|t| matches!(t, Tick::Data(id) if id == "sys-res")),
+            "sys-res 1s must fire; not lifted to 3s"
+        );
     }
 
     #[test]
