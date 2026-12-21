@@ -1,6 +1,6 @@
 //! 读当前 Windows 壁纸路径并采样平均色（供左侧 wallpaper-tint 插件）。
 
-use image::RgbaImage;
+use image::{Rgba, RgbaImage};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -156,6 +156,163 @@ fn sample_average(path: &Path) -> Result<(u8, u8, u8), String> {
         sum_b += u64::from(p[2]);
     }
     Ok(((sum_r / n) as u8, (sum_g / n) as u8, (sum_b / n) as u8))
+}
+
+/// PrintWindow the wallpaper WorkerW (behind desktop icons), then crop.
+/// BitBlt on this HWND is all black on Win10; PW_RENDERFULLCONTENT is required.
+/// Never capture the interactive desktop — that would bake the live board into the glass.
+#[cfg(windows)]
+pub fn capture_desktop_rect(x: i32, y: i32, w: i32, h: i32) -> Option<RgbaImage> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{
+        CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
+        ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+    };
+    use windows::Win32::Graphics::Gdi::HDC;
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+
+    let w = w.max(1);
+    let h = h.max(1);
+    unsafe {
+        let hwnd = find_wallpaper_hwnd()?;
+        let mut rc = RECT::default();
+        GetWindowRect(hwnd, &mut rc).ok()?;
+        let ww = (rc.right - rc.left).max(1);
+        let hh = (rc.bottom - rc.top).max(1);
+        let hdc = GetDC(hwnd);
+        if hdc.is_invalid() {
+            return None;
+        }
+        let mem = CreateCompatibleDC(hdc);
+        if mem.is_invalid() {
+            ReleaseDC(hwnd, hdc);
+            return None;
+        }
+        let hbmp = CreateCompatibleBitmap(hdc, ww, hh);
+        let old = SelectObject(mem, hbmp);
+        #[link(name = "user32")]
+        extern "system" {
+            fn PrintWindow(hwnd: windows::Win32::Foundation::HWND, hdc: HDC, flags: u32) -> i32;
+        }
+        let printed = PrintWindow(hwnd, mem, 2) != 0;
+        let mut bmi: BITMAPINFO = std::mem::zeroed();
+        bmi.bmiHeader = BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: ww,
+            biHeight: -hh,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        };
+        let mut buf = vec![0u8; (ww as usize) * (hh as usize) * 4];
+        let got = GetDIBits(
+            mem,
+            hbmp,
+            0,
+            hh as u32,
+            Some(buf.as_mut_ptr() as *mut _),
+            &mut bmi,
+            DIB_RGB_COLORS,
+        );
+        let _ = SelectObject(mem, old);
+        let _ = DeleteObject(hbmp);
+        let _ = DeleteDC(mem);
+        ReleaseDC(hwnd, hdc);
+        if !printed || got == 0 {
+            return None;
+        }
+        let cx = x.clamp(0, ww - 1) as u32;
+        let cy = y.clamp(0, hh - 1) as u32;
+        let cw = (w as u32).min((ww as u32).saturating_sub(cx)).max(1);
+        let ch = (h as u32).min((hh as u32).saturating_sub(cy)).max(1);
+        let mut img = image::RgbaImage::new(cw, ch);
+        let stride = (ww as usize) * 4;
+        for row in 0..ch {
+            let src = ((cy + row) as usize) * stride + (cx as usize) * 4;
+            for col in 0..cw {
+                let o = src + (col as usize) * 4;
+                img.put_pixel(
+                    col,
+                    row,
+                    Rgba([buf[o + 2], buf[o + 1], buf[o], 255]),
+                );
+            }
+        }
+        if cw != w as u32 || ch != h as u32 {
+            Some(image::imageops::resize(
+                &img,
+                w as u32,
+                h as u32,
+                image::imageops::FilterType::Triangle,
+            ))
+        } else {
+            Some(img)
+        }
+    }
+}
+
+#[cfg(windows)]
+fn find_wallpaper_hwnd() -> Option<windows::Win32::Foundation::HWND> {
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, FindWindowW, SendMessageTimeoutW, SMTO_NORMAL,
+    };
+    unsafe {
+        if let Ok(progman) = FindWindowW(w!("Progman"), PCWSTR::null()) {
+            let mut result = 0usize;
+            let _ = SendMessageTimeoutW(
+                progman,
+                0x052C,
+                WPARAM(0),
+                LPARAM(0),
+                SMTO_NORMAL,
+                1000,
+                Some(&mut result),
+            );
+        }
+        let mut found = HWND::default();
+        let _ = EnumWindows(
+            Some(enum_wallpaper_worker),
+            LPARAM(&mut found as *mut HWND as isize),
+        );
+        if found.is_invalid() {
+            None
+        } else {
+            Some(found)
+        }
+    }
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn enum_wallpaper_worker(
+    hwnd: windows::Win32::Foundation::HWND,
+    lparam: windows::Win32::Foundation::LPARAM,
+) -> windows::Win32::Foundation::BOOL {
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::Foundation::{BOOL, HWND};
+    use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
+    let Ok(defview) = FindWindowExW(hwnd, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
+    else {
+        return BOOL(1);
+    };
+    if defview.is_invalid() {
+        return BOOL(1);
+    }
+    if let Ok(worker) = FindWindowExW(HWND::default(), hwnd, w!("WorkerW"), PCWSTR::null()) {
+        if !worker.is_invalid() {
+            let slot = lparam.0 as *mut HWND;
+            *slot = worker;
+            return BOOL(0);
+        }
+    }
+    BOOL(1)
+}
+
+#[cfg(not(windows))]
+pub fn capture_desktop_rect(_x: i32, _y: i32, _w: i32, _h: i32) -> Option<RgbaImage> {
+    None
 }
 
 /// Full wallpaper pixels for glass crop. None if SPI/registry/transcoded all fail.

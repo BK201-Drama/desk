@@ -12,6 +12,10 @@ path = "src/lib.rs"
 name = "desk-native"
 path = "src/main.rs"
 
+[[bin]]
+name = "ux-pixel"
+path = "src/bin/ux-pixel.rs"
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -31,6 +35,7 @@ tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [
+  "Foundation_Numerics",
   "Media_Control",
   "Foundation",
   "Foundation_Collections",
@@ -51,7 +56,12 @@ windows = { version = "0.58", features = [
   "Win32_System_Threading",
   "Win32_System_ProcessStatus",
   "Win32_System_LibraryLoader",
-  "Win32_Graphics_Gdi",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Storage_Xps",
 ] }
 
 [profile.release]

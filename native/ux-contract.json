@@ -41,6 +41,62 @@
     { "id": "cmdk", "keys": ["Ctrl+Shift+K", "Win+Shift+K"] },
     { "id": "edit", "keys": ["Win+Shift+D"] }
   ],
+  "cmdk": {
+    "placeholder": "设置 / 布局 / 插件…",
+    "escKbd": "esc",
+    "appearance": [
+      { "id": "night", "title": "夜间模式" },
+      { "id": "wallpaper-tint", "title": "壁纸着色" }
+    ],
+    "deskCommands": [
+      { "id": "open-settings", "title": "设置", "hint": "token / 股票 / 天气", "group": "Desk" },
+      { "id": "focus-fence-search", "title": "搜索桌面图标", "hint": "/", "group": "Desk" },
+      { "id": "toggle-edit", "title": "切换编辑模式", "hint": "Win+Shift+D", "group": "Desk" }
+    ],
+    "pinned": [
+      { "id": "remind:add", "title": "添加待办", "group": "待办" },
+      { "id": "github:sync", "title": "同步 GitHub", "group": "GitHub" },
+      { "id": "multica:open", "title": "打开 Multica 看板", "group": "Multica" },
+      { "id": "fence:toggle-desktop-icons", "title": "显示 / 隐藏桌面图标", "group": "围栏" }
+    ],
+    "presets": [
+      { "id": "coder", "name": "程序员" },
+      { "id": "minimal", "name": "极简" },
+      { "id": "fence", "name": "仅围栏" }
+    ],
+    "mainPlugins": [
+      "github",
+      "token-capsule",
+      "multica",
+      "remind",
+      "leetcode-daily",
+      "stock",
+      "fence",
+      "qq-music",
+      "clock",
+      "sys-res",
+      "weather-brief",
+      "desk-tidy"
+    ],
+    "extendedPlugins": ["ops-hud", "event-tape", "hello"],
+    "pluginLabels": {
+      "github": "GitHub",
+      "token-capsule": "Token 胶囊",
+      "multica": "Multica",
+      "remind": "待办",
+      "leetcode-daily": "每日一题",
+      "stock": "股票",
+      "fence": "围栏",
+      "qq-music": "QQ 音乐",
+      "clock": "时钟",
+      "sys-res": "系统资源",
+      "weather-brief": "天气",
+      "desk-tidy": "桌面整理",
+      "ops-hud": "运维 HUD",
+      "event-tape": "事件磁带",
+      "hello": "Hello"
+    }
+  },
   "settings": {
     "title": "设置",
     "close": "关闭",

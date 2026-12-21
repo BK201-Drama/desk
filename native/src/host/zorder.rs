@@ -17,12 +17,14 @@ const WS_EX_NOACTIVATE: i32 = 0x0800_0000;
 const WS_EX_TOOLWINDOW: i32 = 0x0000_0080;
 const WS_EX_APPWINDOW: i32 = 0x0004_0000;
 const HWND_BOTTOM: HWND = 1 as HWND;
+const HWND_TOPMOST: HWND = !0usize as HWND;
 const SWP_NOSIZE: u32 = 0x0001;
 const SWP_NOMOVE: u32 = 0x0002;
 const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOREDRAW: u32 = 0x0008;
 const SWP_NOACTIVATE: u32 = 0x0010;
 const SWP_FRAMECHANGED: u32 = 0x0020;
+const SWP_SHOWWINDOW: u32 = 0x0040;
 const GW_HWNDNEXT: u32 = 2;
 const GW_HWNDPREV: u32 = 3;
 
@@ -223,6 +225,28 @@ pub fn apply_noactivate_all() {
     let pid = std::process::id();
     unsafe {
         EnumWindows(enum_noactivate, pid as isize);
+    }
+}
+
+/// `--compare` sits beside the live Tauri board, so keep it above the wallpaper.
+pub fn float_for_compare(hwnd: isize) {
+    if hwnd == 0 {
+        return;
+    }
+    let hwnd = hwnd as HWND;
+    unsafe {
+        if IsWindow(hwnd) == 0 {
+            return;
+        }
+        let _ = SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+        );
     }
 }
 

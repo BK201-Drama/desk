@@ -11,7 +11,53 @@ pub struct Contract {
     pub paint_order: Vec<String>,
     pub overlays: Vec<String>,
     pub hotkeys: Vec<Hotkey>,
+    pub cmdk: CmdkContract,
     pub settings: SettingsContract,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct CmdkToggle {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct CmdkDeskCommand {
+    pub id: String,
+    pub title: String,
+    pub hint: String,
+    pub group: String,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct CmdkPinned {
+    pub id: String,
+    pub title: String,
+    pub group: String,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct CmdkPreset {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+pub struct CmdkContract {
+    pub placeholder: String,
+    #[serde(rename = "escKbd")]
+    pub esc_kbd: String,
+    pub appearance: Vec<CmdkToggle>,
+    #[serde(rename = "deskCommands")]
+    pub desk_commands: Vec<CmdkDeskCommand>,
+    pub pinned: Vec<CmdkPinned>,
+    pub presets: Vec<CmdkPreset>,
+    #[serde(rename = "mainPlugins")]
+    pub main_plugins: Vec<String>,
+    #[serde(rename = "extendedPlugins")]
+    pub extended_plugins: Vec<String>,
+    #[serde(rename = "pluginLabels")]
+    pub plugin_labels: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -136,6 +182,44 @@ mod tests {
         for key in ["theme", "tint", "autostart"] {
             assert!(c.settings.host_prefs.iter().any(|k| k == key), "{key}");
         }
+    }
+
+    #[test]
+    fn cmdk_matches_live_panel() {
+        let c = load();
+        assert_eq!(c.cmdk.placeholder, "设置 / 布局 / 插件…");
+        assert_eq!(c.cmdk.esc_kbd, "esc");
+        let appearance: Vec<_> = c.cmdk.appearance.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(appearance, ["夜间模式", "壁纸着色"]);
+        let desk: Vec<_> = c.cmdk.desk_commands.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(desk, ["设置", "搜索桌面图标", "切换编辑模式"]);
+        assert_eq!(c.cmdk.desk_commands[0].hint, "token / 股票 / 天气");
+        let presets: Vec<_> = c.cmdk.presets.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(presets, ["程序员", "极简", "仅围栏"]);
+        assert_eq!(
+            c.cmdk.main_plugins.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+            [
+                "github",
+                "token-capsule",
+                "multica",
+                "remind",
+                "leetcode-daily",
+                "stock",
+                "fence",
+                "qq-music",
+                "clock",
+                "sys-res",
+                "weather-brief",
+                "desk-tidy",
+            ]
+        );
+        assert_eq!(c.cmdk.plugin_labels.get("github").map(String::as_str), Some("GitHub"));
+        assert_eq!(c.cmdk.plugin_labels.get("token-capsule").map(String::as_str), Some("Token 胶囊"));
+        let pinned: Vec<_> = c.cmdk.pinned.iter().map(|p| p.title.as_str()).collect();
+        assert_eq!(
+            pinned,
+            ["添加待办", "同步 GitHub", "打开 Multica 看板", "显示 / 隐藏桌面图标"]
+        );
     }
 
     #[test]

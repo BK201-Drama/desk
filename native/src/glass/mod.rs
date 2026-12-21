@@ -17,6 +17,7 @@ pub struct GlassParams {
     pub tint_rgb: (u8, u8, u8),
     pub width: u32,
     pub height: u32,
+    pub zoom: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -91,11 +92,30 @@ fn prepare(source: &RgbaImage, params: &GlassParams) -> Prepared {
     let (blur_px, sat, tint_alpha) = params_for(params.theme, params.tint);
     let w = params.width.max(1);
     let h = params.height.max(1);
-    let cropped = imageops::resize(source, w, h, imageops::FilterType::Triangle);
-    let mut pixels = imageops::blur(&cropped, blur_px / 4.0);
+    let cropped = if source.width() == w && source.height() == h {
+        source.clone()
+    } else {
+        imageops::resize(source, w, h, imageops::FilterType::Triangle)
+    };
+    // CSS backdrop-filter blur(24px) is a Gaussian in CSS px; the baked
+    // bitmap is in device px, so scale by zoom.
+    let sigma = (blur_px * params.zoom.max(1.0)).clamp(4.0, 80.0);
+    let mut pixels = imageops::fast_blur(&cropped, sigma);
+    // backdrop-filter: saturate(1.35) on Day / 1.55 on Night — do not clamp.
     saturate(&mut pixels, sat);
     if tint_alpha > 0.0 {
         overlay_tint(&mut pixels, params.tint_rgb, tint_alpha);
+    }
+    // `.board { background: rgba(248,250,252,0.72) }` (Night: rgba(8,12,20,0.38)).
+    let (fr, fg, fb, fa) = match params.theme {
+        Theme::Day => (248u8, 250u8, 252u8, 0.72),
+        Theme::Night => (8u8, 12u8, 20u8, 0.38),
+    };
+    for p in pixels.pixels_mut() {
+        p.0[0] = mix(p.0[0], fr, fa);
+        p.0[1] = mix(p.0[1], fg, fa);
+        p.0[2] = mix(p.0[2], fb, fa);
+        p.0[3] = 255;
     }
     Prepared {
         blur_px,
@@ -156,6 +176,7 @@ mod tests {
             tint_rgb: (20, 80, 160),
             width: 32,
             height: 32,
+            zoom: 1.0,
         });
         assert_eq!(day.blur_px, DAY_BLUR);
         assert_eq!(day.sat, DAY_SAT);
@@ -168,6 +189,7 @@ mod tests {
             tint_rgb: (20, 80, 160),
             width: 32,
             height: 32,
+            zoom: 1.0,
         });
         assert_eq!(night.blur_px, NIGHT_BLUR);
         assert_eq!(night.sat, NIGHT_SAT);
@@ -183,6 +205,7 @@ mod tests {
             tint_rgb: (0, 0, 0),
             width: 24,
             height: 24,
+            zoom: 1.0,
         };
         g.ensure(p.clone());
         let n = g.blur_count();
@@ -195,6 +218,7 @@ mod tests {
             tint_rgb: (0, 0, 0),
             width: 24,
             height: 24,
+            zoom: 1.0,
         });
         assert_eq!(g.blur_count(), n + 1);
     }

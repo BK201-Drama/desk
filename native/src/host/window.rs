@@ -1,33 +1,35 @@
 #![cfg(windows)]
 
 use super::board::{Board, OverlayKey, BOARD_H, BOARD_W};
-use super::draw::to_premultiplied_bgra;
 use super::zorder;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use windows::core::w;
-use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, EndPaint, HDC,
-    SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION,
-    DIB_RGB_COLORS, PAINTSTRUCT,
+    BeginPaint, EndPaint, ScreenToClient, HDC, AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION,
+    PAINTSTRUCT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, MsgWaitForMultipleObjects, PeekMessageW,
     PostQuitMessage, RegisterClassW, ShowWindow, SystemParametersInfoW, TranslateMessage,
-    CS_HREDRAW, CS_VREDRAW, MSG, PM_REMOVE, QS_ALLINPUT, SPI_GETWORKAREA, SW_SHOWNOACTIVATE,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, UpdateLayeredWindow, WM_CHAR, WM_DESTROY,
-    WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONUP, WM_PAINT, WM_RBUTTONUP, WNDCLASSW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    CS_HREDRAW, CS_VREDRAW, MSG, PM_REMOVE, QS_ALLINPUT, SPI_GETWHEELSCROLLLINES,
+    SPI_GETWORKAREA, SW_SHOWNOACTIVATE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA,
+    UpdateLayeredWindow, WM_CHAR, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MOUSEHWHEEL, WM_PAINT, WM_RBUTTONUP,
+    WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, HOT_KEY_MODIFIERS, MOD_CONTROL, MOD_SHIFT, MOD_WIN, VK_BACK, VK_DOWN, VK_ESCAPE,
-    VK_K, VK_RETURN, VK_UP,
+    RegisterHotKey, TrackMouseEvent, HOT_KEY_MODIFIERS, MOD_CONTROL, MOD_SHIFT, MOD_WIN,
+    TME_LEAVE, TRACKMOUSEEVENT, VK_BACK, VK_DOWN, VK_ESCAPE, VK_K, VK_RETURN, VK_UP,
 };
 
 static DIRTY: AtomicBool = AtomicBool::new(true);
+static FULL_DIRTY: AtomicBool = AtomicBool::new(true);
 static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
+static TRACKING: AtomicBool = AtomicBool::new(false);
 static BOARD: Mutex<Option<Board>> = Mutex::new(None);
 
 pub struct DeskWindow {
@@ -71,14 +73,19 @@ impl DeskWindow {
             .map_err(|e| e.to_string())?;
 
             HWND_RAW.store(hwnd.0 as isize, Ordering::SeqCst);
-            present_board(&mut board, hwnd)?;
-            *BOARD.lock().map_err(|e| e.to_string())? = Some(board);
-
+            let compare = board.compare;
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             zorder::hide_from_taskbar(hwnd.0 as isize);
-            zorder::sink_if_needed(hwnd.0 as isize);
+            if compare {
+                zorder::float_for_compare(hwnd.0 as isize);
+            } else {
+                zorder::sink_if_needed(hwnd.0 as isize);
+            }
+            present_board(&mut board, hwnd)?;
+            *BOARD.lock().map_err(|e| e.to_string())? = Some(board);
             register_hotkeys(hwnd);
             DIRTY.store(false, Ordering::SeqCst);
+            FULL_DIRTY.store(false, Ordering::SeqCst);
             Ok(Self { hwnd })
         }
     }
@@ -87,28 +94,79 @@ impl DeskWindow {
         request_repaint();
     }
 
-    pub fn is_dirty() -> bool {
-        DIRTY.load(Ordering::SeqCst)
-    }
-
     pub fn hwnd_isize(&self) -> isize {
         self.hwnd.0 as isize
     }
 
     pub fn present_if_dirty(&self) {
-        if !DIRTY.swap(false, Ordering::SeqCst) {
-            return;
-        }
         if let Ok(mut g) = BOARD.lock() {
             if let Some(board) = g.as_mut() {
-                let _ = present_board(board, self.hwnd);
+                let now = Instant::now();
+                let dirty = DIRTY.swap(false, Ordering::SeqCst);
+                let full_flag = FULL_DIRTY.swap(false, Ordering::SeqCst);
+                let overlay_anim = board.overlay_animating();
+                let anim_due = board.anim_due(now);
+                if !dirty && !anim_due && !overlay_anim {
+                    return;
+                }
+                let full = full_flag || overlay_anim || !board.has_partial_frame();
+                let t0 = Instant::now();
+                let res = if full {
+                    board.compose()
+                } else {
+                    match board.take_present_rect(anim_due) {
+                        Some(r) => board.compose_partial(r),
+                        None => board.compose(),
+                    }
+                };
+                let t1 = Instant::now();
+                if anim_due {
+                    board.advance_anim(now);
+                }
+                if res.is_ok() {
+                    let _ = present_current(board, self.hwnd);
+                }
+                if profile_enabled() {
+                    let t2 = Instant::now();
+                    eprintln!(
+                        "frame full={} anim={} compose={:.2}ms present={:.2}ms",
+                        full,
+                        anim_due,
+                        t1.duration_since(t0).as_secs_f64() * 1000.0,
+                        t2.duration_since(t1).as_secs_f64() * 1000.0
+                    );
+                }
+                if overlay_anim {
+                    DIRTY.store(true, Ordering::SeqCst);
+                } else if board.anim_pending() {
+                    // next frame is timed by anim_delay(); no busy loop.
+                }
             }
         }
     }
 }
 
+fn profile_enabled() -> bool {
+    static P: OnceLock<bool> = OnceLock::new();
+    *P.get_or_init(|| std::env::var("DESK_NATIVE_PROFILE").is_ok())
+}
+
+pub fn is_dirty() -> bool {
+    DIRTY.load(Ordering::SeqCst)
+}
+
 pub fn request_repaint() {
     DIRTY.store(true, Ordering::SeqCst);
+    FULL_DIRTY.store(true, Ordering::SeqCst);
+}
+
+pub fn request_partial() {
+    DIRTY.store(true, Ordering::SeqCst);
+}
+
+pub fn next_anim_delay() -> Option<Duration> {
+    let g = BOARD.lock().ok()?;
+    g.as_ref()?.anim_delay(Instant::now())
 }
 
 pub fn hwnd_raw() -> isize {
@@ -142,9 +200,16 @@ pub fn place_rect() -> Result<(i32, i32, i32, i32), String> {
 }
 
 fn present_board(board: &mut Board, hwnd: HWND) -> Result<(), String> {
-    let img = board.compose();
-    let bgra = to_premultiplied_bgra(&img);
-    unsafe { update_layered(hwnd, board.x, board.y, board.w, board.h, &bgra) }
+    crate::host::board::dlog("present: compose");
+    board.compose()?;
+    present_current(board, hwnd)
+}
+
+fn present_current(board: &Board, hwnd: HWND) -> Result<(), String> {
+    let hdc = board
+        .frame_hdc()
+        .ok_or_else(|| "compose produced no frame".to_string())?;
+    unsafe { update_layered(hwnd, board.x, board.y, board.w, board.h, hdc) }
 }
 
 unsafe fn update_layered(
@@ -153,30 +218,8 @@ unsafe fn update_layered(
     y: i32,
     w: i32,
     h: i32,
-    bgra: &[u8],
+    src_hdc: HDC,
 ) -> Result<(), String> {
-    let hdc = CreateCompatibleDC(None);
-    if hdc.is_invalid() {
-        return Err("CreateCompatibleDC failed".into());
-    }
-    let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-    let mut bmi: BITMAPINFO = std::mem::zeroed();
-    bmi.bmiHeader = BITMAPINFOHEADER {
-        biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-        biWidth: w,
-        biHeight: -h,
-        biPlanes: 1,
-        biBitCount: 32,
-        biCompression: BI_RGB.0,
-        ..Default::default()
-    };
-    let hbmp = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &mut bits, HANDLE::default(), 0)
-        .map_err(|e| e.to_string())?;
-    if !bits.is_null() {
-        let n = (w as usize) * (h as usize) * 4;
-        std::ptr::copy_nonoverlapping(bgra.as_ptr(), bits as *mut u8, n.min(bgra.len()));
-    }
-    let old = SelectObject(hdc, hbmp);
     let blend = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as u8,
         BlendFlags: 0,
@@ -191,15 +234,12 @@ unsafe fn update_layered(
         HDC::default(),
         Some(&dst as *const POINT),
         Some(&size as *const SIZE),
-        hdc,
+        src_hdc,
         Some(&src as *const POINT),
         windows::Win32::Foundation::COLORREF(0),
         Some(&blend as *const BLENDFUNCTION),
         ULW_ALPHA,
     );
-    let _ = SelectObject(hdc, old);
-    let _ = DeleteObject(hbmp);
-    let _ = DeleteDC(hdc);
     ok.map_err(|e| e.to_string())
 }
 
@@ -212,17 +252,109 @@ fn register_hotkeys(hwnd: HWND) {
     }
 }
 
+fn handle_hover(x: i32, y: i32) {
+    let cx = super::board::to_css(x);
+    let cy = super::board::to_css(y);
+    if let Ok(mut g) = BOARD.lock() {
+        if let Some(b) = g.as_mut() {
+            if b.set_hover_css(cx, cy) {
+                request_partial();
+            }
+        }
+    }
+}
+
+fn handle_hover_leave() {
+    TRACKING.store(false, Ordering::SeqCst);
+    if let Ok(mut g) = BOARD.lock() {
+        if let Some(b) = g.as_mut() {
+            b.clear_all_pressed();
+            if b.clear_hover() {
+                request_partial();
+            }
+        }
+    }
+}
+
+fn track_leave(hwnd: HWND) {
+    if TRACKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let mut tme = TRACKMOUSEEVENT {
+        cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+        dwFlags: TME_LEAVE,
+        hwndTrack: hwnd,
+        dwHoverTime: 0,
+    };
+    let _ = unsafe { TrackMouseEvent(&mut tme) };
+}
+
 fn handle_click(x: i32, y: i32) {
     let cx = super::board::to_css(x);
     let cy = super::board::to_css(y);
     if let Ok(mut g) = BOARD.lock() {
         if let Some(b) = g.as_mut() {
+            let had_press = b.clear_pressed();
             if let Some(action) = b.hit(cx, cy) {
                 b.run(action);
                 request_repaint();
             } else if b.overlay_open() {
                 b.close_overlay();
                 request_repaint();
+            } else if had_press {
+                request_partial();
+            }
+        }
+    }
+}
+
+fn handle_mouse_down(x: i32, y: i32) {
+    let cx = super::board::to_css(x);
+    let cy = super::board::to_css(y);
+    if let Ok(mut g) = BOARD.lock() {
+        if let Some(b) = g.as_mut() {
+            if b.set_pressed_css(cx, cy) {
+                request_partial();
+            }
+        }
+    }
+}
+
+fn wheel_scroll_lines() -> f32 {
+    let mut lines: u32 = 3;
+    unsafe {
+        let _ = SystemParametersInfoW(
+            SPI_GETWHEELSCROLLLINES,
+            0,
+            Some(&mut lines as *mut u32 as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+    }
+    if lines == u32::MAX {
+        -1.0
+    } else {
+        lines as f32
+    }
+}
+
+fn handle_wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
+    let delta = (((wparam.0 as u64 >> 16) & 0xFFFF) as i16) as i32;
+    if delta == 0 {
+        return;
+    }
+    let sx = (lparam.0 as u32 & 0xFFFF) as i16 as i32;
+    let sy = ((lparam.0 as u32 >> 16) & 0xFFFF) as i16 as i32;
+    let mut pt = POINT { x: sx, y: sy };
+    unsafe {
+        let _ = ScreenToClient(hwnd, &mut pt);
+    }
+    let cx = super::board::to_css(pt.x);
+    let cy = super::board::to_css(pt.y);
+    let lines = wheel_scroll_lines();
+    if let Ok(mut g) = BOARD.lock() {
+        if let Some(b) = g.as_mut() {
+            if b.wheel(cx, cy, delta, lines) {
+                request_partial();
             }
         }
     }
@@ -275,12 +407,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             LRESULT(0)
         }
+        WM_MOUSEMOVE => {
+            let x = (lparam.0 as u32 & 0xFFFF) as i16 as i32;
+            let y = ((lparam.0 as u32 >> 16) & 0xFFFF) as i16 as i32;
+            track_leave(hwnd);
+            handle_hover(x, y);
+            LRESULT(0)
+        }
+        0x02A3 => {
+            handle_hover_leave();
+            LRESULT(0)
+        }
+        WM_LBUTTONDOWN => {
+            let x = (lparam.0 as u32 & 0xFFFF) as i16 as i32;
+            let y = ((lparam.0 as u32 >> 16) & 0xFFFF) as i16 as i32;
+            handle_mouse_down(x, y);
+            LRESULT(0)
+        }
         WM_LBUTTONUP => {
             let x = (lparam.0 as u32 & 0xFFFF) as i16 as i32;
             let y = ((lparam.0 as u32 >> 16) & 0xFFFF) as i16 as i32;
             handle_click(x, y);
             LRESULT(0)
         }
+        WM_MOUSEWHEEL => {
+            handle_wheel(hwnd, wparam, lparam);
+            LRESULT(0)
+        }
+        WM_MOUSEHWHEEL => LRESULT(0),
         WM_RBUTTONUP => {
             let x = (lparam.0 as u32 & 0xFFFF) as i16 as i32;
             let y = ((lparam.0 as u32 >> 16) & 0xFFFF) as i16 as i32;

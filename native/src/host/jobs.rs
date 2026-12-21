@@ -77,7 +77,7 @@ fn spawn_github(live: Arc<Mutex<Live>>) {
             }
             if let Ok(mut g) = live.lock() {
                 g.github = Some(snap);
-                g.avatar = crate::host::board::load_avatar();
+                g.avatar = crate::host::board::load_avatar().map(std::sync::Arc::new);
             }
             window::request_repaint();
         }
@@ -147,11 +147,12 @@ fn spawn_music(live: Arc<Mutex<Live>>) {
             .as_ref()
             .and_then(|p| image::open(p).ok())
             .map(|im| {
-                image::imageops::resize(&im.to_rgba8(), 44, 44, image::imageops::FilterType::Triangle)
+                let px = (44.0 * crate::ux_css::zoom()).round().max(44.0) as u32;
+                image::imageops::resize(&im.to_rgba8(), px, px, image::imageops::FilterType::Triangle)
             });
         if let Ok(mut g) = live.lock() {
             g.music = Some(np);
-            g.music_art = art;
+            g.music_art = art.map(std::sync::Arc::new);
         }
         window::request_repaint();
     });
@@ -163,8 +164,10 @@ fn spawn_sys(live: Arc<Mutex<Live>>) {
         if let Ok(mut g) = live.lock() {
             g.net_down.push(snap.net_down_bps);
             g.net_up.push(snap.net_up_bps);
-            if g.net_down.len() > 36 {
+            if g.net_down.len() > 28 {
                 g.net_down.remove(0);
+            }
+            if g.net_up.len() > 28 {
                 g.net_up.remove(0);
             }
             g.sys = Some(snap);

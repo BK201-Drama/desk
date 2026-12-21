@@ -3,6 +3,7 @@ use crate::store::{Cache, Store, StoreHandle};
 use serde_json::Value;
 
 pub mod catalog;
+pub mod cmdk;
 pub mod contract;
 pub mod settings;
 
@@ -20,6 +21,9 @@ pub enum KeyboardMode {
     Ime,
 }
 
+#[cfg(windows)]
+pub use crate::host::d2d::Frame;
+#[cfg(not(windows))]
 pub struct Frame;
 
 pub trait Surface {

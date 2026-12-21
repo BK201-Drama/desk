@@ -12,5 +12,8 @@ pub mod host;
 pub mod paths;
 pub mod plugin;
 pub mod store;
+#[cfg(windows)]
+pub mod ux_pixel;
+pub mod ux_css;
 
 pub(crate) mod compat;

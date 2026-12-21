@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 
-fn parse_args() -> (Option<PathBuf>, bool, Option<PathBuf>) {
+fn parse_args() -> (Option<PathBuf>, bool, Option<PathBuf>, bool) {
     let mut data_dir = None;
     let mut takeover = false;
     let mut dump = None;
+    let mut compare = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -13,6 +14,7 @@ fn parse_args() -> (Option<PathBuf>, bool, Option<PathBuf>) {
                 }
             }
             "--takeover" => takeover = true,
+            "--compare" => compare = true,
             "--dump" => {
                 if let Some(p) = args.next() {
                     dump = Some(PathBuf::from(p));
@@ -21,11 +23,11 @@ fn parse_args() -> (Option<PathBuf>, bool, Option<PathBuf>) {
             _ => {}
         }
     }
-    (data_dir, takeover, dump)
+    (data_dir, takeover, dump, compare)
 }
 
 fn main() {
-    let (data_dir, takeover, dump) = parse_args();
+    let (data_dir, takeover, dump, compare) = parse_args();
     if let Some(dir) = data_dir {
         desk_native::paths::set_data_dir(dir);
     }
@@ -38,14 +40,14 @@ fn main() {
             }
             return;
         }
-        if let Err(e) = desk_native::host::run_shell(takeover) {
+        if let Err(e) = desk_native::host::run_shell(takeover, compare) {
             eprintln!("{e}");
             std::process::exit(1);
         }
     }
     #[cfg(not(windows))]
     {
-        let _ = takeover;
+        let _ = (takeover, compare);
         eprintln!("desk-native is Windows-only");
         std::process::exit(1);
     }
