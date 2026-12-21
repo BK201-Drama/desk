@@ -87,6 +87,7 @@ pub struct Live {
     pub sys: Option<SysResSnapshotDto>,
     pub net_down: Vec<f64>,
     pub net_up: Vec<f64>,
+    pub last_clock_key: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -138,6 +139,7 @@ pub fn load_live() -> Live {
         sys: Some(crate::domain::sys_res::sys_res_snapshot_now()),
         net_down: Vec::new(),
         net_up: Vec::new(),
+        last_clock_key: None,
     }
 }
 
@@ -202,7 +204,9 @@ pub fn load_state_readonly() -> State {
     if path.exists() {
         if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(mut state) = serde_json::from_str::<State>(&text) {
-                if crate::store::refresh::migrate_old_factory_refresh(&mut state.refresh) {
+                let migrated = crate::store::refresh::migrate_old_factory_refresh(&mut state.refresh)
+                    | crate::store::refresh::migrate_idle_sys_res(&mut state.refresh);
+                if migrated {
                     if let Ok(out) = serde_json::to_string_pretty(&state) {
                         let _ = std::fs::write(&path, out);
                     }

@@ -225,6 +225,181 @@ pub fn sys_res_snapshot_now() -> SysResSnapshotDto {
     take_snapshot()
 }
 
+const SPARK_CAP: usize = 28;
+const SPARK_H: i32 = 36;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SysPaintKey {
+    cpu: i32,
+    mem: i32,
+    mem_sub: String,
+    dl: String,
+    ul: String,
+    mem_apps: Vec<(String, String)>,
+    cpu_apps: Vec<(String, i32)>,
+    spark_down: SparkKey,
+    spark_up: SparkKey,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum SparkKey {
+    Flat,
+    Bins(Vec<i32>),
+}
+
+fn push_cap(prev: &[f64], v: f64, cap: usize) -> Vec<f64> {
+    let mut s = prev.to_vec();
+    s.push(v);
+    if s.len() > cap {
+        s.remove(0);
+    }
+    s
+}
+
+fn format_bytes(n: u64) -> String {
+    if n == 0 {
+        return "0 B".into();
+    }
+    let units = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n as f64;
+    let mut i = 0usize;
+    while v >= 1024.0 && i + 1 < units.len() {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 || v >= 10.0 {
+        format!("{:.0} {}", v, units[i])
+    } else {
+        format!("{:.1} {}", v, units[i])
+    }
+}
+
+fn format_mem_sub(used: u64, total: u64) -> String {
+    let g = |n: u64| {
+        let v = n as f64 / 1024.0 / 1024.0 / 1024.0;
+        if v >= 10.0 {
+            format!("{:.0}", v)
+        } else {
+            format!("{:.1}", v)
+        }
+    };
+    format!("{}/{}G", g(used), g(total))
+}
+
+fn format_rate(bps: f64) -> String {
+    if !bps.is_finite() || bps < 0.0 {
+        return "0".into();
+    }
+    if bps < 1000.0 {
+        return format!("{}", bps.round() as i64);
+    }
+    if bps < 1_000_000.0 {
+        let k = bps / 1000.0;
+        if k >= 10.0 {
+            format!("{}K", k.round() as i64)
+        } else {
+            format!("{k:.1}K")
+        }
+    } else {
+        let m = bps / 1_000_000.0;
+        if m >= 10.0 {
+            format!("{}M", m.round() as i64)
+        } else {
+            format!("{m:.1}M")
+        }
+    }
+}
+
+fn spark_peak(vals: &[f64]) -> f64 {
+    let mut s: Vec<f64> = vals
+        .iter()
+        .copied()
+        .filter(|n| n.is_finite() && *n >= 0.0)
+        .collect();
+    if s.is_empty() {
+        return 1.0;
+    }
+    s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let peak = *s.last().unwrap_or(&0.0);
+    if peak <= 0.0 {
+        return 1.0;
+    }
+    let rank = if s.len() >= 2 {
+        ((s.len() - 1) as f64 * 0.85).floor() as usize
+    } else {
+        0
+    }
+    .min(s.len().saturating_sub(2));
+    let high = s[rank];
+    (high * 1.35).max(peak * 0.45).max(1.0)
+}
+
+fn spark_key(series: &[f64]) -> SparkKey {
+    if series.iter().all(|v| !v.is_finite() || *v <= 0.0) {
+        return SparkKey::Flat;
+    }
+    let max = spark_peak(series);
+    SparkKey::Bins(
+        series
+            .iter()
+            .map(|v| {
+                let clipped = v.clamp(0.0, max);
+                ((clipped / max) * f64::from(SPARK_H)).round() as i32
+            })
+            .collect(),
+    )
+}
+
+fn sys_paint_key(snap: &SysResSnapshotDto, down: &[f64], up: &[f64]) -> SysPaintKey {
+    let mem = if snap.mem_total_bytes == 0 {
+        0
+    } else {
+        ((snap.mem_used_bytes as f32 / snap.mem_total_bytes as f32) * 100.0).round() as i32
+    };
+    let mut mem_apps: Vec<&SysResAppDto> = snap.apps.iter().collect();
+    mem_apps.sort_by(|a, b| b.mem_bytes.cmp(&a.mem_bytes));
+    let mut cpu_apps: Vec<&SysResAppDto> = snap.apps.iter().collect();
+    cpu_apps.sort_by(|a, b| {
+        b.cpu_pct
+            .partial_cmp(&a.cpu_pct)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    SysPaintKey {
+        cpu: snap.cpu_pct.round() as i32,
+        mem,
+        mem_sub: format_mem_sub(snap.mem_used_bytes, snap.mem_total_bytes),
+        dl: format_rate(snap.net_down_bps),
+        ul: format_rate(snap.net_up_bps),
+        mem_apps: mem_apps
+            .into_iter()
+            .take(3)
+            .map(|a| (a.name.clone(), format_bytes(a.mem_bytes)))
+            .collect(),
+        cpu_apps: cpu_apps
+            .into_iter()
+            .take(3)
+            .map(|a| (a.name.clone(), a.cpu_pct.round() as i32))
+            .collect(),
+        spark_down: spark_key(down),
+        spark_up: spark_key(up),
+    }
+}
+
+/// Display-rounded equality. Sampling still runs; caller skips dirty if true.
+pub fn sys_unchanged(
+    prev: Option<&SysResSnapshotDto>,
+    next: &SysResSnapshotDto,
+    prev_down: &[f64],
+    prev_up: &[f64],
+) -> bool {
+    let Some(prev) = prev else {
+        return false;
+    };
+    let next_down = push_cap(prev_down, next.net_down_bps, SPARK_CAP);
+    let next_up = push_cap(prev_up, next.net_up_bps, SPARK_CAP);
+    sys_paint_key(prev, prev_down, prev_up) == sys_paint_key(next, &next_down, &next_up)
+}
+
 pub async fn sys_res_snapshot() -> Result<SysResSnapshotDto, String> {
     crate::compat::spawn_blocking(take_snapshot)
         .await
@@ -284,6 +459,61 @@ mod tests {
         assert!(!kind.disk_usage());
         assert_eq!(kind.exe(), UpdateKind::Never);
         assert_eq!(kind.cmd(), UpdateKind::Never);
+    }
+
+    fn sample_snap(
+        cpu: f32,
+        mem_used: u64,
+        mem_total: u64,
+        down: f64,
+        up: f64,
+        apps: Vec<SysResAppDto>,
+    ) -> SysResSnapshotDto {
+        SysResSnapshotDto {
+            mem_used_bytes: mem_used,
+            mem_total_bytes: mem_total,
+            cpu_pct: cpu,
+            net_down_bps: down,
+            net_up_bps: up,
+            apps,
+            fetched_at: 0,
+        }
+    }
+
+    #[test]
+    fn sys_first_frame_never_skips() {
+        let next = sample_snap(10.0, 8 << 30, 16 << 30, 0.0, 0.0, vec![]);
+        assert!(!sys_unchanged(None, &next, &[], &[]));
+    }
+
+    #[test]
+    fn sys_rounded_cpu_percent_skips() {
+        let a = sample_snap(23.2, 8 << 30, 16 << 30, 0.0, 0.0, vec![]);
+        let b = sample_snap(23.4, 8 << 30, 16 << 30, 0.0, 0.0, vec![]);
+        assert!(sys_unchanged(Some(&a), &b, &[], &[]));
+    }
+
+    #[test]
+    fn sys_cpu_percent_tick_paints() {
+        let a = sample_snap(23.4, 8 << 30, 16 << 30, 0.0, 0.0, vec![]);
+        let b = sample_snap(23.6, 8 << 30, 16 << 30, 0.0, 0.0, vec![]);
+        assert!(!sys_unchanged(Some(&a), &b, &[], &[]));
+    }
+
+    #[test]
+    fn sys_flat_zero_spark_skips() {
+        let series = vec![0.0; 28];
+        let a = sample_snap(1.0, 8 << 30, 16 << 30, 0.0, 0.0, vec![]);
+        let b = sample_snap(1.0, 8 << 30, 16 << 30, 0.0, 0.0, vec![]);
+        assert!(sys_unchanged(Some(&a), &b, &series, &series));
+    }
+
+    #[test]
+    fn sys_spark_window_slide_paints() {
+        let series: Vec<f64> = (0..28).map(|i| i as f64 * 1000.0).collect();
+        let a = sample_snap(1.0, 8 << 30, 16 << 30, series[27], 0.0, vec![]);
+        let b = sample_snap(1.0, 8 << 30, 16 << 30, 30_000.0, 0.0, vec![]);
+        assert!(!sys_unchanged(Some(&a), &b, &series, &[0.0; 28]));
     }
 
     /// 暖机那一次允许睡一个最小 CPU 窗口。稳态再睡 200ms、再扫第二遍，就是原来那份占用。

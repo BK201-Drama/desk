@@ -74,7 +74,7 @@ pub fn default_data_ms() -> std::collections::BTreeMap<String, u64> {
     m.insert("leetcode-daily".into(), 3_600_000);
     m.insert("weather-brief".into(), 300_000);
     m.insert("desk-tidy".into(), 60_000);
-    m.insert("sys-res".into(), 30_000);
+    m.insert("sys-res".into(), 3_000);
     m.insert("remind".into(), 60_000);
     m
 }
@@ -103,7 +103,16 @@ pub fn migrate_old_factory_refresh(r: &mut crate::store::Refresh) -> bool {
     r.clock_ms = default_clock_ms();
     r.zorder_ms = default_zorder_ms();
     r.data.insert("qq-music".into(), 15_000);
-    r.data.insert("sys-res".into(), 30_000);
+    r.data.insert("sys-res".into(), LOCAL_FLOOR_MS);
+    true
+}
+
+/// Idle-elegance set sys-res to 30s. Human: that interval is unusable.
+pub fn migrate_idle_sys_res(r: &mut crate::store::Refresh) -> bool {
+    if r.data.get("sys-res").copied() != Some(30_000) {
+        return false;
+    }
+    r.data.insert("sys-res".into(), LOCAL_FLOOR_MS);
     true
 }
 
@@ -144,7 +153,7 @@ mod tests {
         assert_eq!(r.clock_ms, 15_000);
         assert_eq!(r.zorder_ms, 15_000);
         assert_eq!(r.data.get("qq-music").copied(), Some(15_000));
-        assert_eq!(r.data.get("sys-res").copied(), Some(30_000));
+        assert_eq!(r.data.get("sys-res").copied(), Some(3_000));
         assert_eq!(r.data.get("github").copied(), Some(300_000));
     }
 
@@ -162,11 +171,20 @@ mod tests {
         assert_eq!(r.clock_ms, 15_000);
         assert_eq!(r.zorder_ms, 15_000);
         assert_eq!(r.data.get("qq-music").copied(), Some(15_000));
-        assert_eq!(r.data.get("sys-res").copied(), Some(30_000));
+        assert_eq!(r.data.get("sys-res").copied(), Some(3_000));
         assert!(
             !migrate_old_factory_refresh(&mut r),
             "second pass is a no-op"
         );
+    }
+
+    #[test]
+    fn migrate_idle_30s_sys_res_to_floor() {
+        let mut r = Refresh::default();
+        r.data.insert("sys-res".into(), 30_000);
+        assert!(migrate_idle_sys_res(&mut r));
+        assert_eq!(r.data.get("sys-res").copied(), Some(3_000));
+        assert!(!migrate_idle_sys_res(&mut r));
     }
 
     #[test]

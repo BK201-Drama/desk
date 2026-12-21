@@ -56,3 +56,46 @@ impl Clock for FakeClock {
         self.ms.load(Ordering::SeqCst).max(0) as u64
     }
 }
+
+/// Digits + date painted in the GitHub clock cell. Seconds never appear.
+pub fn wall_clock_key(now: DateTime<Local>) -> String {
+    use chrono::{Datelike, Timelike};
+    format!(
+        "{:02}:{:02}|{}|{}|{}",
+        now.hour(),
+        now.minute(),
+        now.weekday().num_days_from_sunday(),
+        now.month(),
+        now.day()
+    )
+}
+
+pub fn clock_unchanged(prev: Option<&str>, next: &str) -> bool {
+    prev == Some(next)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_minute_skips_paint() {
+        let clock = FakeClock::new(0);
+        let a = wall_clock_key(clock.now());
+        clock.advance(Duration::from_secs(30));
+        let b = wall_clock_key(clock.now());
+        assert_eq!(a, b);
+        assert!(clock_unchanged(Some(&a), &b));
+    }
+
+    #[test]
+    fn next_minute_paints() {
+        let clock = FakeClock::new(0);
+        let a = wall_clock_key(clock.now());
+        clock.advance(Duration::from_secs(60));
+        let b = wall_clock_key(clock.now());
+        assert_ne!(a, b);
+        assert!(!clock_unchanged(Some(&a), &b));
+        assert!(!clock_unchanged(None, &b));
+    }
+}

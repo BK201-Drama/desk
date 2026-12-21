@@ -29,6 +29,20 @@ pub(crate) fn mark_plugin(id: &str) {
 }
 
 pub(crate) fn mark_clock() {
+    let next = crate::host::clock::wall_clock_key(chrono::Local::now());
+    let skip = window::with_board(|b| {
+        let mut g = b.live.lock().ok()?;
+        if crate::host::clock::clock_unchanged(g.last_clock_key.as_deref(), &next) {
+            return Some(true);
+        }
+        g.last_clock_key = Some(next.clone());
+        Some(false)
+    })
+    .flatten()
+    .unwrap_or(false);
+    if skip {
+        return;
+    }
     let ok = window::with_board(|b| b.dirty_clock()).unwrap_or(false);
     if ok {
         window::request_partial();
@@ -259,6 +273,17 @@ fn spawn_music(live: Arc<Mutex<Live>>) {
 fn spawn_sys(live: Arc<Mutex<Live>>) {
     std::thread::spawn(move || {
         let snap = crate::domain::sys_res::sys_res_snapshot_now();
+        let skip = live.lock().ok().is_some_and(|g| {
+            crate::domain::sys_res::sys_unchanged(
+                g.sys.as_ref(),
+                &snap,
+                &g.net_down,
+                &g.net_up,
+            )
+        });
+        if skip {
+            return;
+        }
         if let Ok(mut g) = live.lock() {
             g.net_down.push(snap.net_down_bps);
             g.net_up.push(snap.net_up_bps);

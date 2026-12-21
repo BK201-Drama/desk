@@ -2,6 +2,7 @@
 #![cfg(windows)]
 
 pub(crate) use image::{Rgba, RgbaImage};
+use crate::host::lru::{Lru, TEXT_CACHE_CAP};
 use std::cell::RefCell;
 use std::collections::HashMap;
 pub(crate) use windows::core::{w, Interface};
@@ -84,9 +85,9 @@ pub struct Frame {
     pub hwnd_h: i32,
     pub zoom: f32,
     formats: HashMap<(u32, i32, u8, u8), IDWriteTextFormat>,
-    layouts: RefCell<HashMap<TextKey, CachedText>>,
-    measures: RefCell<HashMap<MeasureKey, f32>>,
-    baselines: RefCell<HashMap<MeasureKey, f32>>,
+    layouts: RefCell<Lru<TextKey, CachedText>>,
+    measures: RefCell<Lru<MeasureKey, f32>>,
+    baselines: RefCell<Lru<MeasureKey, f32>>,
     brushes: RefCell<HashMap<[u8; 4], ID2D1SolidColorBrush>>,
     stroke: RefCell<Option<windows::Win32::Graphics::Direct2D::ID2D1StrokeStyle>>,
     bitmaps: RefCell<HashMap<String, ID2D1Bitmap>>,
@@ -167,9 +168,9 @@ impl Frame {
                 hwnd_h,
                 zoom: zoom.max(0.1),
                 formats: HashMap::new(),
-                layouts: RefCell::new(HashMap::new()),
-                measures: RefCell::new(HashMap::new()),
-                baselines: RefCell::new(HashMap::new()),
+                layouts: RefCell::new(Lru::new(TEXT_CACHE_CAP)),
+                measures: RefCell::new(Lru::new(TEXT_CACHE_CAP)),
+                baselines: RefCell::new(Lru::new(TEXT_CACHE_CAP)),
                 brushes: RefCell::new(HashMap::new()),
                 stroke: RefCell::new(None),
                 bitmaps: RefCell::new(HashMap::new()),

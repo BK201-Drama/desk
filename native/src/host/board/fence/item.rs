@@ -224,17 +224,17 @@ pub(crate) fn paint_fence_item(
     let icon_path = item.icon.clone();
     let mut drew_icon = false;
     if let Some(path) = icon_path.as_deref() {
-        if !ctx.board.icons.contains_key(path) {
+        let fw = face.round() as i32;
+        let px = (24.0 * crate::ux_css::zoom()).round().max(24.0) as u32;
+        let key = format!("icon:{path}:{fw}:{fw}:6:{px}:{px}");
+        if blit_cached_dest_f(ctx.frame, &key, face_x, face_y, face, face) {
+            drew_icon = true;
+        } else if let Some(icon) = ctx.board.icons.get_mut(path).and_then(Option::take) {
+            blit_fit_f_cached(ctx.frame, &key, &icon, face_x, face_y, face, face, 6.0);
+            drew_icon = true;
+        } else {
             crate::host::board::icon_load::enqueue(path);
             ctx.board.icons.insert(path.to_string(), None);
-        }
-        if let Some(Some(icon)) = ctx.board.icons.get(path) {
-            let fw = face.round() as i32;
-            let iw = icon.width() as i32;
-            let ih = icon.height() as i32;
-            let key = format!("icon:{path}:{fw}:{fw}:6:{iw}:{ih}");
-            blit_fit_f_cached(ctx.frame, &key, icon, face_x, face_y, face, face, 6.0);
-            drew_icon = true;
         }
     }
     if !drew_icon {

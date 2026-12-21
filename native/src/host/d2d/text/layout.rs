@@ -66,7 +66,7 @@ impl Frame {
             face,
             tracking: tracking_em.to_bits(),
         };
-        if let Some(w) = self.measures.borrow().get(&key) {
+        if let Some(w) = self.measures.borrow_mut().get(&key) {
             return *w;
         }
         let rough = (s.chars().count() as f32) * px * 0.5;
@@ -84,11 +84,7 @@ impl Frame {
                 metrics.widthIncludingTrailingWhitespace
             }
         };
-        let mut m = self.measures.borrow_mut();
-        if m.len() > 8192 {
-            m.clear();
-        }
-        m.insert(key, w);
+        self.measures.borrow_mut().insert(key, w);
         w
     }
 
@@ -101,7 +97,7 @@ impl Frame {
             face,
             tracking: 0,
         };
-        if let Some(b) = self.baselines.borrow().get(&key) {
+        if let Some(b) = self.baselines.borrow_mut().get(&key) {
             return *b;
         }
         let rough = px * 0.8;
@@ -120,11 +116,7 @@ impl Frame {
                 lines[0].baseline
             }
         };
-        let mut m = self.baselines.borrow_mut();
-        if m.len() > 8192 {
-            m.clear();
-        }
-        m.insert(key, b);
+        self.baselines.borrow_mut().insert(key, b);
         b
     }
 
@@ -379,7 +371,7 @@ impl Frame {
         let (layout, dw_baseline) = {
             let cached = self
                 .layouts
-                .borrow()
+                .borrow_mut()
                 .get(&key)
                 .map(|c| (c.layout.clone(), c.baseline));
             if let Some(v) = cached {
@@ -400,11 +392,7 @@ impl Frame {
                         px * 0.8
                     }
                 };
-                let mut map = self.layouts.borrow_mut();
-                if map.len() > 8192 {
-                    map.clear();
-                }
-                map.insert(
+                self.layouts.borrow_mut().insert(
                     key,
                     CachedText {
                         layout: layout.clone(),

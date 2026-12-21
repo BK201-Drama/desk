@@ -29,6 +29,36 @@ impl Frame {
         self.blit_sized_key(Some(key), src, x, y, w, h, r);
     }
 
+    pub fn has_bitmap(&self, key: &str) -> bool {
+        self.bitmaps.borrow().contains_key(key)
+    }
+
+    /// Draw a previously uploaded bitmap. False = cache miss, need CPU pixels.
+    pub fn blit_cached_dest(&self, key: &str, x: i32, y: i32, w: i32, h: i32) -> bool {
+        if w <= 0 || h <= 0 {
+            return false;
+        }
+        let Some(bmp) = self.bitmaps.borrow().get(key).cloned() else {
+            return false;
+        };
+        let dest = D2D_RECT_F {
+            left: x as f32,
+            top: y as f32,
+            right: (x + w) as f32,
+            bottom: (y + h) as f32,
+        };
+        unsafe {
+            self.rt.DrawBitmap(
+                &bmp,
+                Some(&dest),
+                1.0,
+                D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                None,
+            );
+        }
+        true
+    }
+
     fn blit_sized_key(
         &self,
         key: Option<&str>,

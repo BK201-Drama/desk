@@ -226,6 +226,23 @@ pub(super) fn blit_fit_f_cached(
     );
 }
 
+pub(super) fn blit_cached_dest_f(
+    img: &mut Frame,
+    key: &str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+) -> bool {
+    img.blit_cached_dest(
+        key,
+        x.round() as i32,
+        y.round() as i32,
+        w.round() as i32,
+        h.round() as i32,
+    )
+}
+
 pub(super) fn blend_rgba(a: [u8; 4], b: [u8; 4], t: f32) -> [u8; 4] {
     let t = t.clamp(0.0, 1.0);
     let mut out = [0u8; 4];

@@ -1,6 +1,7 @@
 pub mod budget;
 pub mod bus;
 pub mod clock;
+pub mod lru;
 #[cfg(windows)]
 pub mod heap;
 pub mod mutex;
