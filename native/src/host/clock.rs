@@ -35,8 +35,7 @@ impl FakeClock {
     }
 
     pub fn advance(&self, d: Duration) {
-        self.ms
-            .fetch_add(d.as_millis() as i64, Ordering::SeqCst);
+        self.ms.fetch_add(d.as_millis() as i64, Ordering::SeqCst);
     }
 
     pub fn set(&self, ms: u64) {

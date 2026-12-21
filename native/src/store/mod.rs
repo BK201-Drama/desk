@@ -15,7 +15,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use refresh::{default_clock_ms, default_data_ms, default_zorder_ms, FLUSH_DEBOUNCE_MS};
+use refresh::{
+    default_clock_ms, default_data_ms, default_zorder_ms, migrate_old_factory_refresh,
+    FLUSH_DEBOUNCE_MS,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -190,17 +193,22 @@ impl Store {
     pub fn open(dir: &Path) -> Result<Self, String> {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let path = dir.join("state.json");
-        let state = if path.exists() {
+        let mut state = if path.exists() {
             let text = fs::read_to_string(&path).map_err(|e| e.to_string())?;
             serde_json::from_str(&text).map_err(|e| e.to_string())?
         } else {
-            State::default()
+            from_legacy(dir).unwrap_or_default()
         };
-        Ok(Self {
+        let migrated = migrate_old_factory_refresh(&mut state.refresh);
+        let mut store = Self {
             dir: dir.to_path_buf(),
             state,
             dirty_at: None,
-        })
+        };
+        if migrated {
+            store.flush()?;
+        }
+        Ok(store)
     }
 
     pub fn get(&self) -> &State {
@@ -212,6 +220,13 @@ impl Store {
         if self.dirty_at.is_none() {
             self.dirty_at = Some(Instant::now());
         }
+    }
+
+    pub fn debounce_remaining(&self, now: Instant) -> Option<Duration> {
+        let dirty_at = self.dirty_at?;
+        let due = Duration::from_millis(FLUSH_DEBOUNCE_MS);
+        let elapsed = now.saturating_duration_since(dirty_at);
+        Some(due.saturating_sub(elapsed))
     }
 
     pub fn flush_if_due(&mut self, now: Instant) -> Result<(), String> {
@@ -244,6 +259,44 @@ mod tests {
     }
 
     #[test]
+    fn open_without_state_json_reads_legacy_plugins() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join("plugins.json"),
+            r#"{
+                "active_preset": "scheme",
+                "disabled": ["clock", "remind", "desk-tidy"],
+                "order": ["github", "sys-res", "fence"]
+            }"#,
+        )
+        .unwrap();
+        let loaded = Store::open(dir.path()).unwrap();
+        assert_eq!(loaded.get().layout.active_preset, "scheme");
+        assert!(
+            !loaded.get().layout.disabled.iter().any(|d| d == "sys-res"),
+            "live layout enables sys-res"
+        );
+        assert!(loaded.get().layout.disabled.iter().any(|d| d == "remind"));
+        assert!(
+            !dir.path().join("state.json").exists(),
+            "first open must not freeze a default state.json over plugins.json"
+        );
+    }
+
+    #[test]
+    fn debounce_remaining_tracks_flush_window() {
+        let dir = tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        assert_eq!(store.debounce_remaining(Instant::now()), None);
+        store.patch(|s| s.prefs.tint = true);
+        let now = Instant::now();
+        let left = store.debounce_remaining(now).expect("dirty");
+        assert!(left <= Duration::from_millis(FLUSH_DEBOUNCE_MS));
+        store.flush().unwrap();
+        assert_eq!(store.debounce_remaining(Instant::now()), None);
+    }
+
+    #[test]
     fn patch_does_not_write_until_debounce() {
         let dir = tempdir().unwrap();
         let mut store = Store::open(dir.path()).unwrap();
@@ -273,7 +326,57 @@ mod tests {
         let v: Value = serde_json::from_str(&text).unwrap();
         assert_eq!(v["schemaVersion"], 1);
         assert_eq!(v["prefs"]["theme"], "day");
-        assert_eq!(v["refresh"]["clockMs"], 3000);
+        assert_eq!(v["refresh"]["clockMs"], 15000);
+        assert_eq!(v["refresh"]["zorderMs"], 15000);
+        assert_eq!(v["refresh"]["data"]["qq-music"], 15000);
+        assert_eq!(v["refresh"]["data"]["sys-res"], 30000);
         assert!(v["layout"]["activePreset"].is_string());
+    }
+
+    #[test]
+    fn open_migrates_old_factory_refresh_and_persists() {
+        let dir = tempdir().unwrap();
+        let mut old = State::default();
+        old.refresh.clock_ms = 3000;
+        old.refresh.zorder_ms = 4000;
+        old.refresh.data.insert("qq-music".into(), 3000);
+        old.refresh.data.insert("sys-res".into(), 3000);
+        fs::write(
+            dir.path().join("state.json"),
+            serde_json::to_string_pretty(&old).unwrap(),
+        )
+        .unwrap();
+        let loaded = Store::open(dir.path()).unwrap();
+        assert_eq!(loaded.get().refresh.clock_ms, 15_000);
+        assert_eq!(loaded.get().refresh.zorder_ms, 15_000);
+        assert_eq!(
+            loaded.get().refresh.data.get("qq-music").copied(),
+            Some(15_000)
+        );
+        assert_eq!(
+            loaded.get().refresh.data.get("sys-res").copied(),
+            Some(30_000)
+        );
+        let text = fs::read_to_string(dir.path().join("state.json")).unwrap();
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["refresh"]["clockMs"], 15000);
+    }
+
+    #[test]
+    fn open_keeps_custom_clock_ms() {
+        let dir = tempdir().unwrap();
+        let mut custom = State::default();
+        custom.refresh.clock_ms = 6000;
+        custom.refresh.zorder_ms = 4000;
+        custom.refresh.data.insert("qq-music".into(), 3000);
+        custom.refresh.data.insert("sys-res".into(), 3000);
+        fs::write(
+            dir.path().join("state.json"),
+            serde_json::to_string_pretty(&custom).unwrap(),
+        )
+        .unwrap();
+        let loaded = Store::open(dir.path()).unwrap();
+        assert_eq!(loaded.get().refresh.clock_ms, 6000);
+        assert_eq!(loaded.get().refresh.zorder_ms, 4000);
     }
 }

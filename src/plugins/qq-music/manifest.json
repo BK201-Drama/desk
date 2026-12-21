@@ -1,7 +1,0 @@
-{
-  "id": "qq-music",
-  "slot": "left",
-  "entry": "./panel.tsx",
-  "permissions": ["qqmusic.launch", "host.open", "host.log"],
-  "order": 40
-}

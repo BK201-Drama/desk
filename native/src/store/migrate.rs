@@ -111,16 +111,15 @@ pub fn from_legacy(dir: &Path) -> Result<State, String> {
     Ok(state)
 }
 
-fn read_json<T: for<'de> Deserialize<'de>>(
-    dir: &Path,
-    name: &str,
-) -> Result<Option<T>, String> {
+fn read_json<T: for<'de> Deserialize<'de>>(dir: &Path, name: &str) -> Result<Option<T>, String> {
     let p = dir.join(name);
     if !p.exists() {
         return Ok(None);
     }
     let text = fs::read_to_string(&p).map_err(|e| e.to_string())?;
-    Ok(Some(serde_json::from_str(&text).map_err(|e| e.to_string())?))
+    Ok(Some(
+        serde_json::from_str(&text).map_err(|e| e.to_string())?,
+    ))
 }
 
 #[cfg(test)]
@@ -166,6 +165,9 @@ mod tests {
         assert_eq!(state.reminders.items[0].title, "pay rent");
         assert_eq!(state.recent.ids, vec!["user:Foo.lnk"]);
         assert!(!state.prefs.autostart);
-        assert!(!root.join("state.json").exists(), "from_legacy must not write");
+        assert!(
+            !root.join("state.json").exists(),
+            "from_legacy must not write"
+        );
     }
 }

@@ -1,10 +1,7 @@
-//! 真桌面的变化监听：目录一变就重扫，把最新的看板推给前端（spec §4.2 单一更新路径）。
-//! **为什么需要它**：变化来源全在 desk **外面**，没有监听时看板只是**冷启动那一刻的快照**。
+//! 真桌面变化监听：目录一变就重扫。没有监听时看板只是冷启动快照。
 //!
-//! 推送分**两拍**（见 `rescan_then_icons`）：先让「多了一项」立刻可见，再把图标补上。
-//!
-//! ⚠️ **刻意不做 `meta::prune`**：本模块唯一能拿到的「还有哪些 key」来自 `scan_desktop()`，
-//! 而它在 `read_dir` 失败时**静默返回空列表** —— 桌面一时读不到就把整份分类偏好清空（INV-4 禁止）。
+//! 推送分两拍（`rescan_then_icons`）：先让「多了一项」立刻可见，再把图标补上。
+//! 不做 `meta::prune`：`scan_desktop()` 在 `read_dir` 失败时返回空列表，清空偏好会违反 INV-4。
 
 use super::{collect_fences, FenceDto};
 use notify::{RecursiveMode, Watcher};
@@ -13,10 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use crate::compat::{AppHandle, Emitter};
 
-/// 推送事件名。前端在 `bootstrap.ts` 桥到进程内总线，`useFences` 用 `ctx.on` 订阅。
-pub(crate) const EVENT: &str = "fence:changed";
+type OnChange = Arc<dyn Fn(Vec<FenceDto>) + Send + Sync>;
 
 /// 静默窗口：一次文件操作会接连放出好几个 raw event（Create / Modify / Attrib…），收拢到「安静了」再动手。
 const QUIET: Duration = Duration::from_millis(250);
@@ -53,8 +48,11 @@ fn missing_icon_keys() -> HashSet<String> {
         .collect()
 }
 
-/// 起监听。**失败不致命**（监听坏了只是退化成「只有冷启动那一次」），调用方拿到 `Err` 只该 `eprintln!`。
-pub(crate) fn start(app: AppHandle) -> Result<(), String> {
+/// 起监听。失败不致命：调用方拿到 `Err` 可退化成轮询。
+pub(crate) fn start(
+    on_change: impl Fn(Vec<FenceDto>) + Send + Sync + 'static,
+) -> Result<(), String> {
+    let on_change: OnChange = Arc::new(on_change);
     let roots = super::paths::desktop_roots()?;
     if roots.is_empty() {
         return Err("没有可监听的桌面目录".into());
@@ -62,22 +60,18 @@ pub(crate) fn start(app: AppHandle) -> Result<(), String> {
 
     let (tx, rx) = mpsc::channel::<()>();
 
-    // watcher 一 drop 监听就停了，所以必须 move 进下面那个线程，和接收循环同生共死。
     let mut watchers: Vec<notify::RecommendedWatcher> = Vec::new();
     for (origin, root) in &roots {
         let tx = tx.clone();
         let mut w = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
             if let Err(e) = res {
-                // 单个事件报错（比如权限）不该把监听整个带走，记一笔继续。
                 eprintln!("desk: watch event error: {e}");
                 return;
             }
-            // 看板是「重扫一遍」而不是「增量改」，所以只发一个「有动静」的信号，不搬运事件细节。
             let _ = tx.send(());
         })
         .map_err(|e| format!("建 watcher 失败：{e}"))?;
 
-        // NonRecursive：围栏只看桌面**这一层**，子目录里翻天覆地不关看板的事。
         w.watch(root, RecursiveMode::NonRecursive)
             .map_err(|e| format!("监听 {origin} 桌面（{}）失败：{e}", root.display()))?;
         watchers.push(w);
@@ -85,12 +79,11 @@ pub(crate) fn start(app: AppHandle) -> Result<(), String> {
 
     let busy = Arc::new(AtomicBool::new(false));
     std::thread::spawn(move || {
-        // 只为让 watcher 活到线程结束。⚠️ **不能写成 `let _ = watchers;`** —— 那会立刻 drop，监听当场停摆。
         let _keep_alive = watchers;
         let mut last: Option<Fingerprint> = None;
         while rx.recv().is_ok() {
             coalesce(&rx);
-            rescan_then_icons(&app, &mut last, &busy);
+            rescan_then_icons(&on_change, &mut last, &busy);
         }
     });
 
@@ -113,8 +106,8 @@ fn coalesce(rx: &mpsc::Receiver<()>) {
     }
 }
 
-/// 第一拍：结构变了就推（方块暂时空的）；第二拍：图标补齐后再推一次（方块换成真图标）。
-fn rescan_then_icons(app: &AppHandle, last: &mut Option<Fingerprint>, busy: &Arc<AtomicBool>) {
+/// 第一拍：结构变了就推（方块暂时空的）；第二拍：图标补齐后再推一次。
+fn rescan_then_icons(on_change: &OnChange, last: &mut Option<Fingerprint>, busy: &Arc<AtomicBool>) {
     let fences = match collect_fences() {
         Ok(f) => f,
         Err(e) => {
@@ -126,41 +119,30 @@ fn rescan_then_icons(app: &AppHandle, last: &mut Option<Fingerprint>, busy: &Arc
     let fp = fingerprint(&fences);
     if last.as_ref() != Some(&fp) {
         *last = Some(fp);
-        emit(app, &fences);
+        on_change(fences);
     }
 
-    // 已经有一个人在抽图标了就不叠线程 —— 叠起来会变成几十个 PowerShell 同时跑。漏不掉：
-    // 在跑的那一轮收尾时会自己重新数一遍（见下面的循环）。**比 pending 标志结实**（标志会丢唤醒）。
     if busy.swap(true, Ordering::SeqCst) {
         return;
     }
 
-    let app = app.clone();
+    let on_change = on_change.clone();
     let busy = busy.clone();
     std::thread::spawn(move || {
         let mut want = missing_icon_keys();
         while !want.is_empty() {
             super::refresh_icons_once();
-
-            // 第二拍**刻意不看指纹**：按定义它就是「图标变了、结构没变」，拿指纹去挡它永远过不去。
             if let Ok(f) = collect_fences() {
-                emit(&app, &f);
+                on_change(f);
             }
-
             let now = missing_icon_keys();
             if !want.iter().any(|k| !now.contains(k)) {
-                break; // 这一轮一个都没补上（抽不出来，比如文件已删），别再空转
+                break;
             }
             want = now;
         }
         busy.store(false, Ordering::SeqCst);
     });
-}
-
-fn emit(app: &AppHandle, fences: &[FenceDto]) {
-    if let Err(e) = app.emit(EVENT, fences) {
-        eprintln!("desk: emit {EVENT} failed: {e}");
-    }
 }
 
 #[cfg(test)]

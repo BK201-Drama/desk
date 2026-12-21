@@ -1,13 +1,11 @@
 //! Reminders: multi-item list under %LOCALAPPDATA%/desk/reminders.json.
-//! Due items fire a Windows toast at local 09:00 via tauri-plugin-notification.
+//! Due items advance schedule here; the host reloads the list onto the board.
 
 use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone, Weekday};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
-use crate::compat::{AppHandle, Emitter};
-use crate::compat::NotificationExt;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReminderDto {
@@ -245,21 +243,22 @@ pub fn remind_remove(id: String) -> Result<Vec<ReminderDto>, String> {
     Ok(store.items)
 }
 
-/// Background ticker: due items → Windows toast, then advance schedule.
-pub fn start_scheduler(app: AppHandle) {
+/// Background ticker: due items advance schedule; `on_fire` reloads the board.
+pub fn start_scheduler(on_fire: impl Fn() + Send + 'static) {
     std::thread::spawn(move || {
-        // First pass soon after boot so a missed morning still surfaces.
         std::thread::sleep(std::time::Duration::from_secs(5));
         loop {
-            if let Err(e) = tick_once(&app) {
-                eprintln!("remind tick: {e}");
+            match tick_due() {
+                Ok(true) => on_fire(),
+                Ok(false) => {}
+                Err(e) => eprintln!("remind tick: {e}"),
             }
             std::thread::sleep(std::time::Duration::from_secs(60));
         }
     });
 }
 
-fn tick_once(app: &AppHandle) -> Result<(), String> {
+fn tick_due() -> Result<bool, String> {
     let mut store = load_store()?;
     let now = Local::now();
     let now_ts = now.timestamp().max(0) as u64;
@@ -268,25 +267,13 @@ fn tick_once(app: &AppHandle) -> Result<(), String> {
         if item.done || item.next_fire_at == 0 || item.next_fire_at > now_ts {
             continue;
         }
-        let title = item.title.clone();
-        let body = format!("{} · {}", item.rule_label, "desk 提醒");
-        if let Err(e) = app
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show()
-        {
-            eprintln!("remind notification: {e}");
-        }
         advance_after_fire(item, now);
         fired = true;
     }
     if fired {
         save_store(&store)?;
-        let _ = app.emit("remind:changed", ());
     }
-    Ok(())
+    Ok(fired)
 }
 
 #[cfg(test)]

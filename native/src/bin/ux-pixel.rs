@@ -22,9 +22,7 @@ fn main() {
 
 #[cfg(windows)]
 fn run(cmd: &str) -> Result<(), String> {
-    use desk_native::ux_pixel::{
-        capture_gold, check, dump_native_to, gold_dir,
-    };
+    use desk_native::ux_pixel::{capture_gold, check, dump_native_to, gold_dir};
     match cmd {
         "capture-gold" => {
             let dir = capture_gold()?;
@@ -39,8 +37,7 @@ fn run(cmd: &str) -> Result<(), String> {
         }
         "check" => {
             let gold = gold_dir();
-            let cand =
-                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/ux-check");
+            let cand = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/ux-check");
             if !cand.join("board.png").exists() {
                 dump_native_to(&cand)?;
             }
@@ -73,10 +70,7 @@ fn write_report(report: &desk_native::ux_pixel::GateReport) -> Result<(), String
 
 #[cfg(windows)]
 fn print_report(report: &desk_native::ux_pixel::GateReport) {
-    println!(
-        "source: {}\npassed: {}",
-        report.source, report.passed
-    );
+    println!("source: {}\npassed: {}", report.source, report.passed);
     for s in &report.surfaces {
         println!(
             "  [{}] passed={} mae={:.1} fail_tiles={}/{} ({:.1}%)",
@@ -88,10 +82,7 @@ fn print_report(report: &desk_native::ux_pixel::GateReport) {
             s.fail_ratio * 100.0
         );
         for t in s.worst.iter().take(8) {
-            println!(
-                "      tile ({},{}) mae={:.1} {}",
-                t.x, t.y, t.mae, t.region
-            );
+            println!("      tile ({},{}) mae={:.1} {}", t.x, t.y, t.mae, t.region);
         }
     }
 }

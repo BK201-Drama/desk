@@ -16,8 +16,11 @@ pub const ACCENT: [u8; 4] = [0x2d, 0x6a, 0x4f, 255];
 pub const GLASS: [u8; 4] = [248, 250, 252, 184];
 pub const MIST: [u8; 4] = [255, 255, 255, 102];
 pub const CARD: [u8; 4] = [255, 255, 255, 107];
-/// `#slot-right` 0.22 over `.pane-fences` 0.22 → 1-(1-0.22)^2.
-pub const RIGHT_BG: [u8; 4] = [255, 255, 255, 100];
+/// `#slot-right { background: rgba(255,255,255,0.22) }`.
+/// Do not stack `.pane-fences` 0.22 on top — that veil is the same column
+/// in Chromium's captured computed style (`layout.json` bg 0.22). Stacking
+/// 0.39 over already-baked 0.72 frost turns the pane into plastic white.
+pub const RIGHT_BG: [u8; 4] = [255, 255, 255, 56];
 
 pub fn push_clip(frame: &Frame, x: f32, y: f32, w: f32, h: f32) {
     frame.push_clip(x, y, w, h);
@@ -35,15 +38,7 @@ pub fn fill_round_rect(frame: &mut Frame, x: i32, y: i32, w: i32, h: i32, r: i32
     frame.fill_round_rect(x, y, w, h, r, c);
 }
 
-pub fn fill_round_rect_f(
-    frame: &mut Frame,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    r: f32,
-    c: [u8; 4],
-) {
+pub fn fill_round_rect_f(frame: &mut Frame, x: f32, y: f32, w: f32, h: f32, r: f32, c: [u8; 4]) {
     frame.fill_round_rect_f(x, y, w, h, r, c);
 }
 
@@ -146,6 +141,20 @@ pub fn stroke_arc_f(
     c: [u8; 4],
 ) {
     frame.stroke_arc_f(cx, cy, r, a0, a1, thickness, c);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn stroke_arc_butt_f(
+    frame: &mut Frame,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    a0: f32,
+    a1: f32,
+    thickness: f32,
+    c: [u8; 4],
+) {
+    frame.stroke_arc_butt_f(cx, cy, r, a0, a1, thickness, c);
 }
 
 pub fn fill_polygon(frame: &mut Frame, pts: &[[f32; 2]], c: [u8; 4]) {
@@ -314,7 +323,17 @@ pub fn text_ex(
     baseline_y: Option<f32>,
 ) {
     frame.text_ex(
-        x, line_top, w, s, color, px, weight, face, align, tracking_em, line_height,
+        x,
+        line_top,
+        w,
+        s,
+        color,
+        px,
+        weight,
+        face,
+        align,
+        tracking_em,
+        line_height,
         baseline_y,
     );
 }
@@ -323,7 +342,15 @@ pub fn baseline(frame: &mut Frame, s: &str, px: i32, weight: i32, mono: bool) ->
     frame.baseline(s, px, weight, mono)
 }
 
-pub fn stroke_line(frame: &mut Frame, x0: f32, y0: f32, x1: f32, y1: f32, thickness: f32, c: [u8; 4]) {
+pub fn stroke_line(
+    frame: &mut Frame,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    thickness: f32,
+    c: [u8; 4],
+) {
     frame.stroke_line(x0, y0, x1, y1, thickness, c);
 }
 
@@ -331,7 +358,15 @@ pub fn stroke_lines(frame: &mut Frame, pts: &[[f32; 2]], thickness: f32, c: [u8;
     frame.stroke_lines(pts, thickness, c);
 }
 
-pub fn stroke_ellipse(frame: &mut Frame, cx: f32, cy: f32, rx: f32, ry: f32, thickness: f32, c: [u8; 4]) {
+pub fn stroke_ellipse(
+    frame: &mut Frame,
+    cx: f32,
+    cy: f32,
+    rx: f32,
+    ry: f32,
+    thickness: f32,
+    c: [u8; 4],
+) {
     frame.stroke_ellipse(cx, cy, rx, ry, thickness, c);
 }
 

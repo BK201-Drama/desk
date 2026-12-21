@@ -21,9 +21,8 @@ use std::path::Path;
 
 /// 宿主自己造的项（回收站 / 此电脑）的 id 前缀 —— 它们**不在**真桌面上。
 ///
-/// 这是一个**跨语言约定**：`src/plugins/fence/model.ts` 的同名常量决定前端把哪些项当
-/// 「系统项」（不可重命名 / 删除 / 拖拽），Rust 侧用它跳过记账与孤儿检测。两边一分家，
-/// 其中一侧就会**静默**少认一类项 —— 由 `index::sys_id_prefix_matches_frontend` 钉住。
+/// 系统项（回收站 / 此电脑）不可重命名 / 删除 / 拖拽。`index::sys_id_prefix_matches_frontend`
+/// 钉住前缀，避免和绘制层分家。
 ///
 /// 下面造 id 写 `format!("{SYS_ID_PREFIX}recycle")` 而不是字面量 `"sys-recycle"`，
 /// 是为了让「改这个常量」带不动 id：写死的话，只改常量的人会把前缀和 id 劈成两家。
@@ -311,9 +310,8 @@ pub fn fence_launch(path: String) -> Result<(), String> {
         }
 
         let h = HSTRING::from(path.as_str());
-        let rc = unsafe {
-            ShellExecuteW(HWND::default(), w!("open"), &h, None, None, SW_SHOWNORMAL)
-        };
+        let rc =
+            unsafe { ShellExecuteW(HWND::default(), w!("open"), &h, None, None, SW_SHOWNORMAL) };
         if (rc.0 as usize) <= 32 {
             return Err(format!("无法打开（错误码 {}）", rc.0 as usize));
         }
@@ -348,4 +346,3 @@ pub fn fence_set_icons_visible(visible: bool) -> Result<bool, String> {
     hide::apply_user_choice(visible)?;
     Ok(visible)
 }
-

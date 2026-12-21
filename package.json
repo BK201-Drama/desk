@@ -2,40 +2,9 @@
   "name": "desk",
   "private": true,
   "version": "0.1.0",
-  "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:e2e": "node scripts/free-e2e-port.mjs && playwright test",
-    "test:e2e:ui": "playwright test --ui",
-    "test:style": "playwright test e2e/style-audit.spec.ts",
-    "ux-css": "playwright test e2e/ux-css-contract.spec.ts",
-    "arch": "depcruise --config .dependency-cruiser.cjs src",
+    "arch": "cargo test --manifest-path native/Cargo.toml --lib",
     "gate": "node scripts/run-gate.mjs",
-    "prepare": "node scripts/install-git-hook.mjs",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
-  },
-  "dependencies": {
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-autostart": "^2.5.1",
-    "@tauri-apps/plugin-opener": "^2",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8"
-  },
-  "devDependencies": {
-    "@playwright/test": "^1.62.1",
-    "@tauri-apps/cli": "^2",
-    "@types/react": "^19.2.18",
-    "@types/react-dom": "^19.2.5",
-    "@vitejs/plugin-react": "^4.3.4",
-    "dependency-cruiser": "^16.10.4",
-    "typescript": "~5.6.2",
-    "vite": "^6.0.3",
-    "vitest": "^4.1.11"
+    "prepare": "node scripts/install-git-hook.mjs"
   }
 }

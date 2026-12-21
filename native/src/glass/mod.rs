@@ -75,11 +75,7 @@ impl Glass {
 
 pub fn params_for(theme: Theme, tint: bool) -> (f32, f32, f32) {
     match theme {
-        Theme::Day => (
-            DAY_BLUR,
-            DAY_SAT,
-            if tint { DAY_TINT_ALPHA } else { 0.0 },
-        ),
+        Theme::Day => (DAY_BLUR, DAY_SAT, if tint { DAY_TINT_ALPHA } else { 0.0 }),
         Theme::Night => (
             NIGHT_BLUR,
             NIGHT_SAT,
@@ -158,12 +154,7 @@ mod tests {
 
     fn fake_wall() -> RgbaImage {
         RgbaImage::from_fn(64, 64, |x, y| {
-            Rgba([
-                (x * 4) as u8,
-                (y * 3) as u8,
-                180,
-                255,
-            ])
+            Rgba([(x * 4) as u8, (y * 3) as u8, 180, 255])
         })
     }
 
@@ -221,5 +212,26 @@ mod tests {
             zoom: 1.0,
         });
         assert_eq!(g.blur_count(), n + 1);
+    }
+
+    #[test]
+    fn day_frost_keeps_wallpaper_chroma() {
+        let src = RgbaImage::from_pixel(48, 48, Rgba([40, 80, 180, 255]));
+        let out = prepare(
+            &src,
+            &GlassParams {
+                theme: Theme::Day,
+                tint: false,
+                tint_rgb: (0, 0, 0),
+                width: 48,
+                height: 48,
+                zoom: 1.0,
+            },
+        );
+        let px = out.pixels.get_pixel(24, 24).0;
+        // dest-over 0.72 of #f8fafc on (40,80,180) → still blue, not milk.
+        assert!(px[2] > px[0], "frost lost wallpaper chroma: {px:?}");
+        assert!(px[0] < 230, "frost washed to white: {px:?}");
+        assert_eq!(px[3], 255);
     }
 }

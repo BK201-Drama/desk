@@ -1,7 +1,0 @@
-{
-  "id": "stock",
-  "slot": "left",
-  "entry": "./panel.tsx",
-  "permissions": ["stock.read", "host.plugins", "host.log"],
-  "order": 35
-}

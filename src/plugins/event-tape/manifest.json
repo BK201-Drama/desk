@@ -1,7 +1,0 @@
-{
-  "id": "event-tape",
-  "slot": "overlay",
-  "entry": "./panel.tsx",
-  "permissions": ["host.log"],
-  "order": 30
-}

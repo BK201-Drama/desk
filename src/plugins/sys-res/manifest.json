@@ -1,7 +1,0 @@
-{
-  "id": "sys-res",
-  "slot": "left",
-  "entry": "./panel.tsx",
-  "permissions": ["sys-res.read", "host.log"],
-  "order": 28
-}

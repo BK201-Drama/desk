@@ -2,7 +2,7 @@
 name = "desk-native"
 version = "0.1.0"
 edition = "2021"
-description = "desk native shell (Direct2D). Isolated from the Tauri desk.exe until cutover."
+description = "desk native shell (Direct2D, no WebView)."
 
 [lib]
 name = "desk_native"

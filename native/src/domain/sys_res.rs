@@ -84,11 +84,8 @@ impl Sampler {
     }
 
     fn refresh_processes(&mut self) {
-        self.sys.refresh_processes_specifics(
-            ProcessesToUpdate::All,
-            true,
-            panel_process_refresh(),
-        );
+        self.sys
+            .refresh_processes_specifics(ProcessesToUpdate::All, true, panel_process_refresh());
         self.last_process_refresh = Some(Instant::now());
     }
 

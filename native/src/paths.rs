@@ -41,7 +41,9 @@ mod tests {
     const NEEDLE: &str = "join(\"desk\")";
 
     fn collect(dir: &Path, out: &mut Vec<String>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in rd.flatten() {
             let p = e.path();
             if p.is_dir() {
@@ -51,7 +53,11 @@ mod tests {
             if p.extension().and_then(|x| x.to_str()) != Some("rs") {
                 continue;
             }
-            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
+            let name = p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
             // 真机测试的助手**刻意**独立拼一遍：生产的目录名一改，它就读不到文件、
             // 真机测试当场红。那是交叉守卫，不是这条要防的重复。
             if name == "real_machine.rs" {
@@ -78,7 +84,10 @@ mod tests {
     #[test]
     fn desk_data_dir_is_assembled_exactly_once() {
         let mut hits = Vec::new();
-        collect(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut hits);
+        collect(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut hits,
+        );
         // 只断「哪个文件、几处」，**不断行号** —— 行号写死的话，在本文件上方加一行注释
         // 就会让这条红，而红的理由跟「重复」毫无关系，报错还会骗人。
         assert_eq!(

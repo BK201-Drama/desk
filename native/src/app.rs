@@ -23,7 +23,6 @@ impl App {
         for p in catalog() {
             app.inject_plugin(p);
         }
-        app.inject_plugin(Box::new(crate::plugin::settings::SettingsPlugin));
         let _ = SystemClock;
         Ok((app, store, cache))
     }
@@ -129,11 +128,47 @@ mod tests {
             &notify,
             &tray,
             &mut cache,
-            |mut caps| {
+            |caps| {
                 caps.surface.mark_dirty("github");
             },
         );
         assert_eq!(surface.dirty, vec!["github"]);
+    }
+
+    #[test]
+    fn plugin_on_data_does_not_panic_without_hwnd() {
+        let dir = tempdir().unwrap();
+        let (mut app, mut store, mut cache) = App::compose(dir.path()).unwrap();
+        let clock = FakeClock::new(0);
+        let mut surface = Rec { dirty: Vec::new() };
+        let bus = MemBus::default();
+        let notify = NullNotify;
+        let tray = NullTray::default();
+        let github = app
+            .plugins
+            .iter_mut()
+            .find(|p| p.id() == "github")
+            .expect("github");
+        with_caps(
+            &clock,
+            &mut store,
+            &mut surface,
+            &bus,
+            &notify,
+            &tray,
+            &mut cache,
+            |caps| github.on_data(caps),
+        );
+        with_caps(
+            &clock,
+            &mut store,
+            &mut surface,
+            &bus,
+            &notify,
+            &tray,
+            &mut cache,
+            |caps| github.on_clock(caps),
+        );
     }
 
     #[test]

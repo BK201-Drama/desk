@@ -174,10 +174,7 @@ async fn fetch_snapshot(cfg: &MulticaConfig) -> Result<MulticaSnapshotDto, Strin
     let mut active: Vec<MulticaIssueDto> = Vec::new();
 
     for issue in &issues {
-        let raw = issue
-            .get("status")
-            .and_then(|x| x.as_str())
-            .unwrap_or("");
+        let raw = issue.get("status").and_then(|x| x.as_str()).unwrap_or("");
         let Some(st) = map_status(raw) else {
             continue;
         };

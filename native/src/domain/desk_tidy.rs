@@ -63,10 +63,7 @@ pub fn list_clutter(root: &Path) -> Result<Vec<PathBuf>, String> {
             items.push(path);
         }
     }
-    items.sort_by(|a, b| {
-        a.file_name()
-            .cmp(&b.file_name())
-    });
+    items.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
     Ok(items)
 }
 
@@ -120,13 +117,8 @@ pub fn tidy_into_folder(root: &Path) -> Result<(u32, PathBuf), String> {
             .file_name()
             .ok_or_else(|| format!("bad path: {}", src.display()))?;
         let dest = unique_dest(&dest_dir, name);
-        std::fs::rename(&src, &dest).map_err(|e| {
-            format!(
-                "move {} → {}: {e}",
-                src.display(),
-                dest.display()
-            )
-        })?;
+        std::fs::rename(&src, &dest)
+            .map_err(|e| format!("move {} → {}: {e}", src.display(), dest.display()))?;
         moved = moved.saturating_add(1);
     }
     Ok((moved, dest_dir))

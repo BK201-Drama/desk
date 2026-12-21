@@ -1,7 +1,0 @@
-{
-  "id": "remind",
-  "slot": "left",
-  "entry": "./panel.tsx",
-  "permissions": ["remind.read", "remind.write", "host.window", "host.log"],
-  "order": 30
-}

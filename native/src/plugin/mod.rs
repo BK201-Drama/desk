@@ -2,9 +2,12 @@ use crate::host::clock::Clock;
 use crate::store::{Cache, Store, StoreHandle};
 use serde_json::Value;
 
+pub mod cards;
 pub mod catalog;
 pub mod cmdk;
 pub mod contract;
+#[cfg(windows)]
+pub mod fetch;
 pub mod settings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +82,18 @@ pub trait Plugin: Send {
     fn paint(&self, _frame: &mut Frame, _caps: Caps<'_>) {}
     fn hit(&mut self, _caps: Caps<'_>, _ev: Input) -> bool {
         false
+    }
+
+    /// Draw this plugin's subtree and register hits. Host only supplies slot geometry.
+    /// Default: occupy no space / paint nothing.
+    #[cfg(windows)]
+    fn paint_tree(
+        &self,
+        ctx: &mut crate::host::board::PaintCtx<'_>,
+        geom: crate::host::board::SlotGeom,
+    ) -> f32 {
+        let _ = (ctx, geom);
+        geom.y
     }
 }
 

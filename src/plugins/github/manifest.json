@@ -1,7 +1,0 @@
-{
-  "id": "github",
-  "slot": "left",
-  "entry": "./panel.tsx",
-  "permissions": ["github.read", "host.open", "host.log"],
-  "order": 10
-}

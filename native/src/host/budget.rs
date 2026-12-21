@@ -48,11 +48,7 @@ fn private_ws(pid: u32) -> Result<u64, String> {
         let h = open(pid)?;
         let mut counters = PROCESS_MEMORY_COUNTERS_EX::default();
         counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
-        let ok = GetProcessMemoryInfo(
-            h,
-            &mut counters as *mut _ as *mut _,
-            counters.cb,
-        );
+        let ok = GetProcessMemoryInfo(h, &mut counters as *mut _ as *mut _, counters.cb);
         let _ = CloseHandle(h);
         ok.map_err(|e| e.to_string())?;
         Ok(counters.PrivateUsage as u64)
@@ -79,8 +75,7 @@ fn cpu_100ns(pid: u32) -> Result<u64, String> {
 
 fn count_webview2_children(parent: u32) -> Result<u32, String> {
     unsafe {
-        let snap =
-            CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(|e| e.to_string())?;
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(|e| e.to_string())?;
         let mut pe = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
             ..Default::default()

@@ -45,12 +45,7 @@ pub struct CmdkEntry {
     pub kind: CmdkKind,
 }
 
-pub fn collect_nav(
-    query: &str,
-    disabled: &[String],
-    night: bool,
-    tint: bool,
-) -> Vec<CmdkEntry> {
+pub fn collect_nav(query: &str, disabled: &[String], night: bool, tint: bool) -> Vec<CmdkEntry> {
     let c = load();
     let q = query.trim().to_lowercase();
     let searching = !q.is_empty();
@@ -180,11 +175,7 @@ pub fn collect_nav(
         let on = !disabled.iter().any(|d| d == &id);
         items.push(CmdkEntry {
             group: "插件".into(),
-            kind: CmdkKind::Plugin {
-                id,
-                title,
-                on,
-            },
+            kind: CmdkKind::Plugin { id, title, on },
         });
     }
 
@@ -194,9 +185,7 @@ pub fn collect_nav(
 fn matches_q(title: &str, id: &str, group: Option<&str>, q: &str) -> bool {
     title.to_lowercase().contains(q)
         || id.to_lowercase().contains(q)
-        || group
-            .map(|g| g.to_lowercase().contains(q))
-            .unwrap_or(false)
+        || group.map(|g| g.to_lowercase().contains(q)).unwrap_or(false)
 }
 
 pub fn chip_label(id: &str) -> String {
@@ -262,19 +251,34 @@ mod tests {
         assert!(t.contains(&"围栏".into()));
         assert!(t.contains(&"系统资源".into()));
         assert!(!t.iter().any(|s| s.contains('·') && s.contains("飞书")));
-        let github = items.iter().find(|e| matches!(&e.kind, CmdkKind::Plugin { id, .. } if id == "github"));
+        let github = items
+            .iter()
+            .find(|e| matches!(&e.kind, CmdkKind::Plugin { id, .. } if id == "github"));
         match github {
-            Some(CmdkEntry { kind: CmdkKind::Plugin { on, .. }, .. }) => assert!(*on),
+            Some(CmdkEntry {
+                kind: CmdkKind::Plugin { on, .. },
+                ..
+            }) => assert!(*on),
             _ => panic!("github plugin row"),
         }
-        let remind = items.iter().find(|e| matches!(&e.kind, CmdkKind::Plugin { id, .. } if id == "remind"));
+        let remind = items
+            .iter()
+            .find(|e| matches!(&e.kind, CmdkKind::Plugin { id, .. } if id == "remind"));
         match remind {
-            Some(CmdkEntry { kind: CmdkKind::Plugin { on, .. }, .. }) => assert!(!*on),
+            Some(CmdkEntry {
+                kind: CmdkKind::Plugin { on, .. },
+                ..
+            }) => assert!(!*on),
             _ => panic!("remind plugin row"),
         }
-        let tint = items.iter().find(|e| matches!(&e.kind, CmdkKind::Toggle { id, .. } if id == "wallpaper-tint"));
+        let tint = items
+            .iter()
+            .find(|e| matches!(&e.kind, CmdkKind::Toggle { id, .. } if id == "wallpaper-tint"));
         match tint {
-            Some(CmdkEntry { kind: CmdkKind::Toggle { on, .. }, .. }) => assert!(*on),
+            Some(CmdkEntry {
+                kind: CmdkKind::Toggle { on, .. },
+                ..
+            }) => assert!(*on),
             _ => panic!("tint"),
         }
         assert!(!t.contains(&"Hello".into()));

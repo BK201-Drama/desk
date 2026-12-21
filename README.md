@@ -2,7 +2,7 @@
 
 Windows 桌面玻璃看板 —— 把常用信息与桌面图标收进一块常驻底栏。
 
-用 **Tauri 2 + WebView2** 做透明置底窗口：GitHub 贡献、本地 Multica 看板、待办、QQ 音乐卡片，以及**真桌面**图标围栏。面板可热插拔，布局可一键切换；支持**日间 / 夜间**外观（夜间玻璃更透，壁纸色会渗进板子）。
+用 **Rust + Direct2D** 做透明置底窗口：GitHub 贡献、本地 Multica 看板、待办、QQ 音乐卡片，以及**真桌面**图标围栏。面板可热插拔，布局可一键切换；支持**日间 / 夜间**外观（夜间玻璃更透，壁纸色会渗进板子）。无 Chromium / WebView2。
 
 <p align="center">
   <img src="docs/screenshots/00-desktop.png" alt="desk on desktop (night)" width="720" />
@@ -32,28 +32,32 @@ Windows 桌面玻璃看板 —— 把常用信息与桌面图标收进一块常�
 
 ## 环境
 
-- Windows 10/11 + WebView2
-- Node.js 18+、Rust（[Tauri 前置](https://v2.tauri.app/start/prerequisites/)）
+- Windows 10/11
+- Rust（stable）
 
 ## 开发
 
 ```bash
-npm install
-npm run tauri:dev
+cargo run --manifest-path native/Cargo.toml --release
+```
+
+对照现网（若本机还有旧 `desk.exe`）：
+
+```bash
+cargo run --manifest-path native/Cargo.toml --release -- --compare
 ```
 
 ## 构建
 
 ```bash
-npm run tauri build
+cargo build --manifest-path native/Cargo.toml --release
 ```
 
-产物大致在：
+产物：`native/target/release/desk-native.exe`。
 
-- `src-tauri/target/release/desk.exe`
-- `src-tauri/target/release/bundle/nsis/` 或 `msi/`
-
-安装或运行 release 后可开开机自启；板内可随时关掉。
+```bash
+cargo test --manifest-path native/Cargo.toml --lib
+```
 
 ## 快捷键
 
@@ -79,7 +83,7 @@ desk 置底时普通 `Ctrl+K` 常收不到，所以用带 `Shift` 的全局热�
 
 看板由插件填充左右栏与 overlay。
 
-**加一个内置面板（L2）：** 复制 `src/plugins/_template/` → `src/plugins/<id>/`，改 manifest 与 `panel.tsx` 即可（`plugins/index.ts` 用 glob 自动发现，不必改注册表）。新面板逻辑放在插件目录内，不要再开 `domain/` / `application/` / `features/`。说明见 `src/plugins/README.md`。
+**加一个内置面板：** 在 `native/src/plugin/catalog.rs` 登记，绘制走 `native/src/host/board.rs`。不要再引入 WebView。
 
 **用户插件目录：** `%LOCALAPPDATA%\desk\plugins\<id>\`
 

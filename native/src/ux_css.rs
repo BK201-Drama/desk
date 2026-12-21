@@ -47,9 +47,7 @@ fn layout_json() -> &'static str {
 
 pub fn load() -> &'static CssLayout {
     static LAYOUT: OnceLock<CssLayout> = OnceLock::new();
-    LAYOUT.get_or_init(|| {
-        serde_json::from_str(layout_json()).expect("native/ux-css/layout.json")
-    })
+    LAYOUT.get_or_init(|| serde_json::from_str(layout_json()).expect("native/ux-css/layout.json"))
 }
 
 /// Effective Chromium zoom. `html, body { zoom: 1.28 }` compounds to 1.6384.

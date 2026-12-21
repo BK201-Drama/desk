@@ -1,5 +1,4 @@
-//! Domain copied from `src-tauri/src`. May do IO and spawn threads.
-//! Plugins must not `use crate::store` from here.
+//! Domain IO and workers. Plugins must not `use crate::store` from here.
 
 pub mod cursor;
 pub mod desk_tidy;

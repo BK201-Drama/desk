@@ -1,7 +1,0 @@
-{
-  "id": "ops-hud",
-  "slot": "overlay",
-  "entry": "./panel.tsx",
-  "permissions": ["host.plugins", "host.log"],
-  "order": 10
-}

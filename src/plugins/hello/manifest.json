@@ -1,7 +1,0 @@
-{
-  "id": "hello",
-  "slot": "left",
-  "entry": "./panel.tsx",
-  "permissions": ["host.log"],
-  "order": 90
-}

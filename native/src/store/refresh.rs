@@ -57,30 +57,62 @@ impl Lane {
 }
 
 pub fn default_clock_ms() -> u64 {
-    3000
+    15_000
 }
 
 pub fn default_zorder_ms() -> u64 {
-    4000
+    15_000
 }
 
 pub fn default_data_ms() -> std::collections::BTreeMap<String, u64> {
     let mut m = std::collections::BTreeMap::new();
     m.insert("github".into(), 300_000);
-    m.insert("qq-music".into(), 3000);
+    m.insert("qq-music".into(), 15_000);
     m.insert("stock".into(), 300_000);
     m.insert("token-capsule".into(), 300_000);
     m.insert("multica".into(), 300_000);
     m.insert("leetcode-daily".into(), 3_600_000);
     m.insert("weather-brief".into(), 300_000);
     m.insert("desk-tidy".into(), 60_000);
-    m.insert("sys-res".into(), 3000);
+    m.insert("sys-res".into(), 30_000);
     m.insert("remind".into(), 60_000);
     m
 }
 
+/// Old factory bundle (pre idle-elegance). Customizing any of the four keys skips this.
+const OLD_FACTORY_CLOCK_MS: u64 = 3000;
+const OLD_FACTORY_ZORDER_MS: u64 = 4000;
+const OLD_FACTORY_MUSIC_MS: u64 = 3000;
+const OLD_FACTORY_SYS_MS: u64 = 3000;
+
+/// If refresh still matches the old factory tuple, lift to the new defaults. Returns true if changed.
+pub fn migrate_old_factory_refresh(r: &mut crate::store::Refresh) -> bool {
+    let music = r
+        .data
+        .get("qq-music")
+        .copied()
+        .unwrap_or(OLD_FACTORY_MUSIC_MS);
+    let sys = r.data.get("sys-res").copied().unwrap_or(OLD_FACTORY_SYS_MS);
+    if r.clock_ms != OLD_FACTORY_CLOCK_MS
+        || r.zorder_ms != OLD_FACTORY_ZORDER_MS
+        || music != OLD_FACTORY_MUSIC_MS
+        || sys != OLD_FACTORY_SYS_MS
+    {
+        return false;
+    }
+    r.clock_ms = default_clock_ms();
+    r.zorder_ms = default_zorder_ms();
+    r.data.insert("qq-music".into(), 15_000);
+    r.data.insert("sys-res".into(), 30_000);
+    true
+}
+
 pub fn known_data_ids() -> BTreeSet<&'static str> {
-    LOCAL_DATA.iter().chain(NETWORK_DATA.iter()).copied().collect()
+    LOCAL_DATA
+        .iter()
+        .chain(NETWORK_DATA.iter())
+        .copied()
+        .collect()
 }
 
 pub fn effective_data_ms(id: &str, requested: u64) -> Option<Duration> {
@@ -89,5 +121,60 @@ pub fn effective_data_ms(id: &str, requested: u64) -> Option<Duration> {
         None
     } else {
         Some(Duration::from_millis(ms))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Refresh;
+
+    fn old_factory() -> Refresh {
+        let mut r = Refresh::default();
+        r.clock_ms = OLD_FACTORY_CLOCK_MS;
+        r.zorder_ms = OLD_FACTORY_ZORDER_MS;
+        r.data.insert("qq-music".into(), OLD_FACTORY_MUSIC_MS);
+        r.data.insert("sys-res".into(), OLD_FACTORY_SYS_MS);
+        r
+    }
+
+    #[test]
+    fn factory_idle_defaults() {
+        let r = Refresh::default();
+        assert_eq!(r.clock_ms, 15_000);
+        assert_eq!(r.zorder_ms, 15_000);
+        assert_eq!(r.data.get("qq-music").copied(), Some(15_000));
+        assert_eq!(r.data.get("sys-res").copied(), Some(30_000));
+        assert_eq!(r.data.get("github").copied(), Some(300_000));
+    }
+
+    #[test]
+    fn clamp_still_lifts_below_floor() {
+        assert_eq!(clamp_ms(Lane::Local, 1000), 3000);
+        assert_eq!(clamp_ms(Lane::Network, 60_000), 300_000);
+        assert_eq!(clamp_ms(Lane::Local, 0), 0);
+    }
+
+    #[test]
+    fn migrate_old_factory_tuple() {
+        let mut r = old_factory();
+        assert!(migrate_old_factory_refresh(&mut r));
+        assert_eq!(r.clock_ms, 15_000);
+        assert_eq!(r.zorder_ms, 15_000);
+        assert_eq!(r.data.get("qq-music").copied(), Some(15_000));
+        assert_eq!(r.data.get("sys-res").copied(), Some(30_000));
+        assert!(
+            !migrate_old_factory_refresh(&mut r),
+            "second pass is a no-op"
+        );
+    }
+
+    #[test]
+    fn migrate_skips_custom_clock() {
+        let mut r = old_factory();
+        r.clock_ms = 6000;
+        assert!(!migrate_old_factory_refresh(&mut r));
+        assert_eq!(r.clock_ms, 6000);
+        assert_eq!(r.data.get("qq-music").copied(), Some(3000));
     }
 }

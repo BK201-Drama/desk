@@ -139,11 +139,7 @@ mod tests {
         let c = load();
         let injected: Vec<&'static str> = catalog().into_iter().map(|p| p.id()).collect();
         for e in &c.catalog {
-            assert!(
-                injected.contains(&e.id.as_str()),
-                "missing inject {}",
-                e.id
-            );
+            assert!(injected.contains(&e.id.as_str()), "missing inject {}", e.id);
         }
     }
 
@@ -162,13 +158,20 @@ mod tests {
         let cmdk = c.catalog.iter().find(|e| e.id == "cmdk").unwrap();
         assert_eq!(cmdk.disable, Some(false));
         assert!(!c.settings.in_disabled_list);
-        assert!(!coder_disabled().iter().any(|d| d == "settings" || d == "cmdk"));
+        assert!(!coder_disabled()
+            .iter()
+            .any(|d| d == "settings" || d == "cmdk"));
     }
 
     #[test]
     fn settings_nav_matches_live_hub() {
         let c = load();
-        let ids: Vec<_> = c.settings.nav.iter().map(|n| n.plugin_id.as_str()).collect();
+        let ids: Vec<_> = c
+            .settings
+            .nav
+            .iter()
+            .map(|n| n.plugin_id.as_str())
+            .collect();
         assert_eq!(ids, ["github", "stock", "weather-brief", "multica"]);
         assert_eq!(c.settings.nav[0].fields[0].label, "Personal Access Token");
         assert_eq!(c.settings.nav[1].fields.len(), 3);
@@ -191,13 +194,22 @@ mod tests {
         assert_eq!(c.cmdk.esc_kbd, "esc");
         let appearance: Vec<_> = c.cmdk.appearance.iter().map(|t| t.title.as_str()).collect();
         assert_eq!(appearance, ["夜间模式", "壁纸着色"]);
-        let desk: Vec<_> = c.cmdk.desk_commands.iter().map(|t| t.title.as_str()).collect();
+        let desk: Vec<_> = c
+            .cmdk
+            .desk_commands
+            .iter()
+            .map(|t| t.title.as_str())
+            .collect();
         assert_eq!(desk, ["设置", "搜索桌面图标", "切换编辑模式"]);
         assert_eq!(c.cmdk.desk_commands[0].hint, "token / 股票 / 天气");
         let presets: Vec<_> = c.cmdk.presets.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(presets, ["程序员", "极简", "仅围栏"]);
         assert_eq!(
-            c.cmdk.main_plugins.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+            c.cmdk
+                .main_plugins
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>(),
             [
                 "github",
                 "token-capsule",
@@ -213,12 +225,26 @@ mod tests {
                 "desk-tidy",
             ]
         );
-        assert_eq!(c.cmdk.plugin_labels.get("github").map(String::as_str), Some("GitHub"));
-        assert_eq!(c.cmdk.plugin_labels.get("token-capsule").map(String::as_str), Some("Token 胶囊"));
+        assert_eq!(
+            c.cmdk.plugin_labels.get("github").map(String::as_str),
+            Some("GitHub")
+        );
+        assert_eq!(
+            c.cmdk
+                .plugin_labels
+                .get("token-capsule")
+                .map(String::as_str),
+            Some("Token 胶囊")
+        );
         let pinned: Vec<_> = c.cmdk.pinned.iter().map(|p| p.title.as_str()).collect();
         assert_eq!(
             pinned,
-            ["添加待办", "同步 GitHub", "打开 Multica 看板", "显示 / 隐藏桌面图标"]
+            [
+                "添加待办",
+                "同步 GitHub",
+                "打开 Multica 看板",
+                "显示 / 隐藏桌面图标"
+            ]
         );
     }
 

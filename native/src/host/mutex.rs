@@ -1,8 +1,8 @@
 #![cfg(windows)]
 
 use windows::core::w;
-use windows::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, WIN32_ERROR};
 use windows::Win32::Foundation::ERROR_ALREADY_EXISTS;
+use windows::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, WIN32_ERROR};
 use windows::Win32::System::Threading::CreateMutexW;
 
 pub const MUTEX_NAME: &str = r"Local\com.opc.desk.native";

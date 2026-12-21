@@ -28,6 +28,20 @@ impl Plugin for SettingsPlugin {
             group: Some("宿主"),
         }]
     }
+    #[cfg(windows)]
+    fn paint_tree(
+        &self,
+        ctx: &mut crate::host::board::PaintCtx<'_>,
+        g: crate::host::board::SlotGeom,
+    ) -> f32 {
+        use crate::host::board::Overlay;
+        if g.slot == Slot::Overlay {
+            if let Overlay::Settings { tab, draft } = ctx.board.overlay.clone() {
+                crate::host::board::settings::paint_settings(ctx, g.css_w, g.css_h, tab, &draft);
+            }
+        }
+        g.y
+    }
 }
 
 #[cfg(test)]

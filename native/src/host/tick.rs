@@ -181,21 +181,23 @@ mod tests {
         );
         clock.advance(StdDuration::from_millis(3000));
         let ticks = hub.poll(clock.unix_ms());
-        assert!(ticks.iter().any(|t| matches!(t, Tick::Clock(id) if id == "clock")));
-        assert!(!ticks.iter().any(|t| matches!(t, Tick::Clock(id) if id == "stock")));
+        assert!(ticks
+            .iter()
+            .any(|t| matches!(t, Tick::Clock(id) if id == "clock")));
+        assert!(!ticks
+            .iter()
+            .any(|t| matches!(t, Tick::Clock(id) if id == "stock")));
     }
 
     #[test]
     fn disabled_plugin_never_in_poll() {
         let mut state = State::default();
         state.refresh.data.insert("stock".into(), 3000);
-        let mut hub = TickHub::new(
-            &state,
-            plugins(&[("stock", false, false)]),
-            0,
-        );
+        let mut hub = TickHub::new(&state, plugins(&[("stock", false, false)]), 0);
         let ticks = hub.poll(60_000);
-        assert!(!ticks.iter().any(|t| matches!(t, Tick::Data(id) if id == "stock")));
+        assert!(!ticks
+            .iter()
+            .any(|t| matches!(t, Tick::Data(id) if id == "stock")));
     }
 
     #[test]
@@ -209,14 +211,20 @@ mod tests {
             "first fire is a stagger, not the full period"
         );
         let ticks = hub.poll(first);
-        assert!(ticks.iter().any(|t| matches!(t, Tick::Data(id) if id == "github")));
+        assert!(ticks
+            .iter()
+            .any(|t| matches!(t, Tick::Data(id) if id == "github")));
         let ticks = hub.poll(first + 5 * 60 * 1000);
         assert!(
-            !ticks.iter().any(|t| matches!(t, Tick::Data(id) if id == "github")),
+            !ticks
+                .iter()
+                .any(|t| matches!(t, Tick::Data(id) if id == "github")),
             "5min default must not fire when override is 10min"
         );
         let ticks = hub.poll(first + 10 * 60 * 1000);
-        assert!(ticks.iter().any(|t| matches!(t, Tick::Data(id) if id == "github")));
+        assert!(ticks
+            .iter()
+            .any(|t| matches!(t, Tick::Data(id) if id == "github")));
     }
 
     #[test]
@@ -240,11 +248,31 @@ mod tests {
         hub.poll(first);
         let ticks = hub.poll(first + 60_000);
         assert!(
-            !ticks.iter().any(|t| matches!(t, Tick::Data(id) if id == "github")),
+            !ticks
+                .iter()
+                .any(|t| matches!(t, Tick::Data(id) if id == "github")),
             "60s request must clamp to 5min"
         );
         let ticks = hub.poll(first + 300_000);
-        assert!(ticks.iter().any(|t| matches!(t, Tick::Data(id) if id == "github")));
+        assert!(ticks
+            .iter()
+            .any(|t| matches!(t, Tick::Data(id) if id == "github")));
+    }
+
+    #[test]
+    fn factory_clock_is_15s() {
+        let state = State::default();
+        let mut hub = TickHub::new(&state, plugins(&[("clock", true, true)]), 0);
+        assert!(
+            hub.poll(14_000)
+                .iter()
+                .all(|t| !matches!(t, Tick::Clock(_))),
+            "factory clock must not fire before 15s"
+        );
+        assert!(hub
+            .poll(15_000)
+            .iter()
+            .any(|t| matches!(t, Tick::Clock(id) if id == "clock")));
     }
 
     #[test]
@@ -259,7 +287,9 @@ mod tests {
         );
         let ticks = hub.poll(3_600_000);
         assert!(!ticks.iter().any(|t| matches!(t, Tick::Clock(_))));
-        assert!(!ticks.iter().any(|t| matches!(t, Tick::Data(id) if id == "github")));
+        assert!(!ticks
+            .iter()
+            .any(|t| matches!(t, Tick::Data(id) if id == "github")));
     }
 
     #[test]
@@ -273,7 +303,10 @@ mod tests {
         let a = hub.first_data_deadline("github").unwrap();
         let b = hub.first_data_deadline("stock").unwrap();
         let delta = a.abs_diff(b);
-        assert!(delta > 0, "github and stock must not share a first deadline");
+        assert!(
+            delta > 0,
+            "github and stock must not share a first deadline"
+        );
         assert!(delta < 30_000, "stagger stays under 30s, got {delta}");
     }
 }

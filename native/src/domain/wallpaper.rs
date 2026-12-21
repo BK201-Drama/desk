@@ -118,7 +118,10 @@ fn candidate_paths() -> Vec<PathBuf> {
     let mut out = Vec::new();
     #[cfg(windows)]
     {
-        for s in [path_from_spi(), path_from_registry()].into_iter().flatten() {
+        for s in [path_from_spi(), path_from_registry()]
+            .into_iter()
+            .flatten()
+        {
             let p = PathBuf::from(s);
             if p.is_file() {
                 out.push(p);
@@ -164,11 +167,11 @@ fn sample_average(path: &Path) -> Result<(u8, u8, u8), String> {
 #[cfg(windows)]
 pub fn capture_desktop_rect(x: i32, y: i32, w: i32, h: i32) -> Option<RgbaImage> {
     use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::HDC;
     use windows::Win32::Graphics::Gdi::{
         CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
         ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
     };
-    use windows::Win32::Graphics::Gdi::HDC;
     use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
     let w = w.max(1);
@@ -232,24 +235,52 @@ pub fn capture_desktop_rect(x: i32, y: i32, w: i32, h: i32) -> Option<RgbaImage>
             let src = ((cy + row) as usize) * stride + (cx as usize) * 4;
             for col in 0..cw {
                 let o = src + (col as usize) * 4;
-                img.put_pixel(
-                    col,
-                    row,
-                    Rgba([buf[o + 2], buf[o + 1], buf[o], 255]),
-                );
+                img.put_pixel(col, row, Rgba([buf[o + 2], buf[o + 1], buf[o], 255]));
             }
         }
         if cw != w as u32 || ch != h as u32 {
-            Some(image::imageops::resize(
+            let img = image::imageops::resize(
                 &img,
                 w as u32,
                 h as u32,
                 image::imageops::FilterType::Triangle,
-            ))
-        } else {
-            Some(img)
+            );
+            return usable_capture(img);
         }
+        usable_capture(img)
     }
+}
+
+/// PrintWindow can return success with an uninitialized white/black DIB.
+/// That bakes into opaque #f8fafc frost and the board looks like plastic.
+fn usable_capture(img: RgbaImage) -> Option<RgbaImage> {
+    if is_usable_capture(&img) {
+        Some(img)
+    } else {
+        None
+    }
+}
+
+fn is_usable_capture(img: &RgbaImage) -> bool {
+    if img.width() == 0 || img.height() == 0 {
+        return false;
+    }
+    let n = (img.width() as usize).saturating_mul(img.height() as usize);
+    if n == 0 {
+        return false;
+    }
+    let step = (n / 512).max(1);
+    let mut min_l = 765u32;
+    let mut max_l = 0u32;
+    for (i, p) in img.pixels().enumerate() {
+        if i % step != 0 {
+            continue;
+        }
+        let l = p.0[0] as u32 + p.0[1] as u32 + p.0[2] as u32;
+        min_l = min_l.min(l);
+        max_l = max_l.max(l);
+    }
+    max_l.saturating_sub(min_l) >= 30
 }
 
 #[cfg(windows)]
@@ -293,8 +324,12 @@ unsafe extern "system" fn enum_wallpaper_worker(
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::{BOOL, HWND};
     use windows::Win32::UI::WindowsAndMessaging::FindWindowExW;
-    let Ok(defview) = FindWindowExW(hwnd, HWND::default(), w!("SHELLDLL_DefView"), PCWSTR::null())
-    else {
+    let Ok(defview) = FindWindowExW(
+        hwnd,
+        HWND::default(),
+        w!("SHELLDLL_DefView"),
+        PCWSTR::null(),
+    ) else {
         return BOOL(1);
     };
     if defview.is_invalid() {
@@ -365,5 +400,17 @@ mod tests {
         let d = fail("x");
         assert!(!d.ok);
         assert_eq!(d.hint, "x");
+    }
+
+    #[test]
+    fn flat_white_capture_is_not_usable() {
+        let white = RgbaImage::from_pixel(8, 8, Rgba([255, 255, 255, 255]));
+        assert!(!is_usable_capture(&white));
+        let black = RgbaImage::from_pixel(8, 8, Rgba([0, 0, 0, 255]));
+        assert!(!is_usable_capture(&black));
+        let chroma = RgbaImage::from_fn(8, 8, |x, _| {
+            Rgba([if x < 4 { 40 } else { 200 }, 80, 160, 255])
+        });
+        assert!(is_usable_capture(&chroma));
     }
 }
