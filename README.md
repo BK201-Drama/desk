@@ -30,6 +30,41 @@ Windows 桌面玻璃看板 —— 把常用信息与桌面图标收进一块常�
 - **命令面板**：全局快捷键打开；插件与夜间模式用 switch；↑↓ 调插件顺序；编辑态可拖拽左栏
 - **设置中心**：命令面板「设置」—— GitHub / Multica Token、3 个股票代码、天气城市
 
+## 从 WebView 优化到现在
+
+2026-12-20 起把常驻壳从 **Tauri 2 + WebView2 + React** 换成 **单一 `desk.exe`：Rust + Direct2D/DirectWrite + 壁纸预糊**。下面是本机实测（Windows 10，20 逻辑核）。CPU 用**单核百分比**（任务管理器「整机」大约是单核 ÷ 20）。WebView 一档是 `desk.exe` + 全部 `msedgewebview2.exe` 之和；原生一档是一只进程。
+
+| | WebView 现网（12-20，空闲 ~5s） | 原生正式包（12-21，系统资源 1s，空闲两段 15s） |
+|--|--|--|
+| 进程 | 7 | **1** |
+| 工作集 | ~448 MB | **~72 MB** |
+| 专用内存 | ~347 MB | **~81 MB** |
+| 空闲 CPU | 单核 ~8.2%（整机 ~0.41%） | 单核 ~5.0–5.5%（整机 ~0.25%） |
+
+内存大约是原来的 **1/6**，进程组没了。CPU 相对 WebView 降了一截，但还没打到设计预算（默认布局空闲单核 **0.82%**、专用 **≤40 MB**）。现在 5% 单核的大头是系统资源 **每秒采样仍在画**，不是贴屏本身（present 约 1ms）。
+
+中间几档（同一口径，便于对照）：
+
+| 档 | 单核 CPU | 说明 |
+|--|--|--|
+| WebView 现网 | ~8.2% | Chromium renderer 约占 5.7% |
+| 原生 + 10s 逐 PID `GetProcessTimes` | ~2.6% | 普查税，不是画两个环 |
+| 原生 + 30s 普查节流 | ~1.0–1.4% | 环会钝，已否决当日常 |
+| 原生 + 一次 `NtQuerySystemInformation`、系统资源 1s（现网） | ~5.0–5.5% | 普查便宜了，1s 刷新把画又带上来 |
+
+做过的、还留着的：
+
+- 去掉 WebView2 / React；Direct2D 分层窗 + 壁纸裁切预糊（换壁纸才重算，不整窗实时高斯）
+- 玻璃烘焙后丢掉 CPU 侧 RGBA；围栏图标上传 GPU 后丢掉 CPU 副本；DirectWrite 文本 LRU 512
+- dirty-partial：只重画脏盒；显示值不变不 `BeginDraw`（墙钟比到分钟，系统资源比四舍五入后的环/文案/火花）
+- 墙钟 / 置底 / 音乐出厂 15s；网络插件 5min 且错开
+- 进程切片改为一次 `NtQuerySystemInformation` 缓冲（WorkingSet + Kernel/User 时间差），不再对每个 PID `OpenProcess` + `GetProcessTimes`
+- 系统资源出厂 **1s**（人审：3s/30s 都不够跟手）。火花 3s 分频试过，空闲 CPU 没有稳定下降，已撤回
+
+还没做（要再压 CPU 才值得开的下一刀）：系统资源采样与「是否 dirty」解耦，避免整数 CPU% 每秒必画；正式包（不要 `--compare`）PROFILE 壳基线（图标 drain、围栏 watch、zorder）。
+
+闸：`cargo test --manifest-path native/Cargo.toml --lib`。
+
 ## 环境
 
 - Windows 10/11
