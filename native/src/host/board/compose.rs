@@ -149,6 +149,7 @@ impl Board {
                 if let Some(g) = self.glass.as_mut() {
                     g.release_cpu();
                 }
+                crate::host::heap::compact_process_heap();
                 return;
             }
         }

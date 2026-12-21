@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::path::PathBuf;
 
 fn parse_args() -> (Option<PathBuf>, bool, Option<PathBuf>, bool) {

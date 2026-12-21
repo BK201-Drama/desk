@@ -101,8 +101,11 @@ impl Glass {
         {
             return self.last.as_ref();
         }
-        let source = self.source.as_ref()?;
-        let prepared = prepare(source, &params);
+        let prepared = {
+            let source = self.source.as_ref()?;
+            prepare(source, &params)
+        };
+        self.source = None;
         self.blur_count += 1;
         self.last_gen = Some(self.generation);
         self.last_params = Some(params);
@@ -213,7 +216,7 @@ mod tests {
         assert_eq!(day.sat, DAY_SAT);
         assert_eq!(day.tint_alpha, DAY_TINT_ALPHA);
 
-        g.invalidate();
+        g.replace_source(fake_wall());
         let night = g
             .ensure(GlassParams {
                 theme: Theme::Night,
@@ -244,7 +247,7 @@ mod tests {
         let n = g.blur_count();
         g.ensure(p).expect("cache hit");
         assert_eq!(g.blur_count(), n);
-        g.invalidate();
+        g.replace_source(fake_wall());
         g.ensure(GlassParams {
             theme: Theme::Day,
             tint: false,
@@ -269,10 +272,21 @@ mod tests {
     }
 
     #[test]
+    fn ensure_drops_wallpaper_crop_after_bake() {
+        let mut g = Glass::from_image(fake_wall());
+        g.ensure(day_params(24, 24)).expect("bake");
+        assert_eq!(
+            g.cpu_bytes(),
+            24 * 24 * 4,
+            "wallpaper crop must not stay beside prepared pixels"
+        );
+    }
+
+    #[test]
     fn release_cpu_drops_source_and_prepared_pixels() {
         let mut g = Glass::from_image(fake_wall());
         g.ensure(day_params(24, 24)).expect("source");
-        assert!(g.cpu_bytes() > 24 * 24 * 4, "held source+prepared before release");
+        assert_eq!(g.cpu_bytes(), 24 * 24 * 4, "prepared still held before release");
         g.release_cpu();
         assert_eq!(g.cpu_bytes(), 0);
         let n = g.blur_count();

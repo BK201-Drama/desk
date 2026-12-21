@@ -1,6 +1,8 @@
 pub mod budget;
 pub mod bus;
 pub mod clock;
+#[cfg(windows)]
+pub mod heap;
 pub mod mutex;
 pub mod notify;
 pub mod tick;
