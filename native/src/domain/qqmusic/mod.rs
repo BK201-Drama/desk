@@ -1,13 +1,6 @@
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
-use std::time::Duration;
-
-/// SMTC / WinRT `.get()` 可能挂死。超时后**绝不能再开一条新线程** ——
-/// 旧实现每次 `on_worker` 都 `thread::spawn`，超时线程继续跑、2.5s 轮询再开一条，
-/// 真机曾把 desk（连带 explorer 的 COM）堆到一万三千+ 线程。
-static SMTC_WORKER_BUSY: AtomicBool = AtomicBool::new(false);
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct QqmusicNowPlaying {
@@ -26,6 +19,18 @@ pub struct QqmusicNowPlaying {
     pub install_path: Option<String>,
     pub hint: String,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MusicControl {
+    Toggle,
+    Next,
+    Prev,
+}
+
+type SnapshotSink = Arc<dyn Fn(QqmusicNowPlaying) + Send + Sync>;
+
+static LATEST: Mutex<Option<QqmusicNowPlaying>> = Mutex::new(None);
+static SINK: Mutex<Option<SnapshotSink>> = Mutex::new(None);
 
 fn candidate_paths() -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -76,39 +81,62 @@ fn empty_np(hint: &str) -> QqmusicNowPlaying {
     }
 }
 
-/// Never call WinRT `.get()` on the UI/IPC thread — it deadlocks and freezes the window.
-///
-/// Single-flight: at most one worker. On timeout the worker keeps running until
-/// finished, but new callers get `None` instead of stacking abandoned threads.
-fn on_worker<T: Send + 'static>(
-    f: impl FnOnce() -> T + Send + 'static,
-    timeout: Duration,
-) -> Option<T> {
-    if SMTC_WORKER_BUSY
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        return None;
-    }
+/// Register the one consumer of SMTC snapshots (plugin layer). Called once at startup.
+pub fn set_snapshot_sink(sink: impl Fn(QqmusicNowPlaying) + Send + Sync + 'static) {
+    *SINK.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(sink));
+}
 
-    struct ClearBusy;
-    impl Drop for ClearBusy {
-        fn drop(&mut self) {
-            SMTC_WORKER_BUSY.store(false, Ordering::SeqCst);
+/// Called on the SMTC worker thread. Dedupes identical snapshots and fans out
+/// to the sink outside all locks. Returns whether the snapshot changed.
+pub(crate) fn emit_snapshot(np: QqmusicNowPlaying) -> bool {
+    {
+        let mut g = LATEST.lock().unwrap_or_else(|e| e.into_inner());
+        if g.as_ref() == Some(&np) {
+            return false;
+        }
+        *g = Some(np.clone());
+    }
+    let sink = SINK.lock().ok().and_then(|g| g.clone());
+    if let Some(f) = sink {
+        f(np);
+    }
+    true
+}
+
+pub fn latest_snapshot() -> Option<QqmusicNowPlaying> {
+    LATEST.lock().ok().and_then(|g| g.clone())
+}
+
+/// Idempotent: starts the event-driven SMTC worker on first call; afterwards
+/// only retries manager startup if it never came up. Does not poll metadata.
+pub fn music_watch() {
+    #[cfg(windows)]
+    smtc::ensure_listener();
+}
+
+/// Queue a transport command on the SMTC worker. Non-blocking; falls back to
+/// the media key if the worker is unavailable.
+pub fn control_music(cmd: MusicControl) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if smtc::submit_control(cmd).is_ok() {
+            return Ok(());
+        }
+        match cmd {
+            MusicControl::Toggle => mediakey::toggle(),
+            MusicControl::Next => mediakey::next(),
+            MusicControl::Prev => mediakey::prev(),
         }
     }
-
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let _clear = ClearBusy;
-        let _ = tx.send(f());
-    });
-    rx.recv_timeout(timeout).ok()
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+        Err("仅 Windows".into())
+    }
 }
 
 #[cfg(windows)]
 mod mediakey;
-#[cfg(windows)]
 #[cfg(windows)]
 mod smtc;
 #[cfg(windows)]
@@ -119,9 +147,7 @@ pub use win::*;
 pub async fn qqmusic_now_playing() -> QqmusicNowPlaying {
     #[cfg(windows)]
     {
-        crate::compat::spawn_blocking(smtc::now_playing)
-            .await
-            .unwrap_or_else(|_| empty_np("读取失败"))
+        latest_snapshot().unwrap_or_else(|| empty_np("连接 QQ 音乐中…"))
     }
     #[cfg(not(windows))]
     {

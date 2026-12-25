@@ -1,42 +1,33 @@
-use super::on_worker;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+use super::*;
+
+fn np(title: &str) -> QqmusicNowPlaying {
+    QqmusicNowPlaying {
+        active: true,
+        app_id: "x".into(),
+        title: title.into(),
+        artist: "a".into(),
+        album: "b".into(),
+        status: "playing".into(),
+        artwork_path: None,
+        can_play_pause: true,
+        can_next: true,
+        can_prev: true,
+        installed: true,
+        install_path: None,
+        hint: String::new(),
+    }
+}
 
 #[test]
-fn on_worker_does_not_stack_threads_when_previous_is_slow() {
-    let started = Arc::new(AtomicUsize::new(0));
-    let s1 = started.clone();
-    // First call: worker sleeps past timeout, stays busy.
-    assert!(on_worker(
-        move || {
-            s1.fetch_add(1, Ordering::SeqCst);
-            std::thread::sleep(Duration::from_millis(400));
-            1
-        },
-        Duration::from_millis(50),
-    )
-    .is_none());
-
-    let s2 = started.clone();
-    // Second call must refuse to spawn while the first worker is alive.
-    assert!(on_worker(
-        move || {
-            s2.fetch_add(1, Ordering::SeqCst);
-            2
-        },
-        Duration::from_millis(50),
-    )
-    .is_none());
-
-    std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(
-        started.load(Ordering::SeqCst),
-        1,
-        "only the first worker body may run"
-    );
-
-    // After the slow worker finishes, a new one may run.
-    let got = on_worker(|| 3, Duration::from_millis(200));
-    assert_eq!(got, Some(3));
+fn snapshot_sink_fires_only_on_change() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let seen_cb = seen.clone();
+    set_snapshot_sink(move |n| {
+        seen_cb.lock().unwrap().push(n.title);
+    });
+    assert!(emit_snapshot(np("a")));
+    assert!(!emit_snapshot(np("a")), "identical snapshot must not repaint");
+    assert!(emit_snapshot(np("b")));
+    assert_eq!(*seen.lock().unwrap(), vec!["a", "b"]);
+    assert_eq!(latest_snapshot().map(|n| n.title), Some("b".into()));
 }

@@ -5,7 +5,7 @@
 use crate::domain::qqmusic::QqmusicNowPlaying;
 use crate::host::board::Live;
 use crate::host::window;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 fn block_on<T>(fut: impl std::future::Future<Output = T>) -> T {
     tokio::runtime::Builder::new_current_thread()
@@ -113,10 +113,26 @@ pub fn kick_fences() {
     }
 }
 
+pub(crate) use crate::domain::qqmusic::MusicControl;
+
+static MUSIC_SINK: Once = Once::new();
+
+/// Starts the event-driven SMTC listener on first call (and registers the one
+/// snapshot sink). Further ticks are lifecycle no-ops, not metadata polls.
 pub fn kick_music() {
     if let Some(live) = live() {
-        spawn_music(live);
+        MUSIC_SINK.call_once(move || {
+            crate::domain::qqmusic::set_snapshot_sink(move |np| apply_music_snapshot(&live, np));
+        });
     }
+    if MUSIC_SINK.is_completed() {
+        crate::domain::qqmusic::music_watch();
+    }
+}
+
+/// Non-blocking: queues the transport command on the SMTC worker thread.
+pub(crate) fn control_music(cmd: MusicControl) {
+    let _ = crate::domain::qqmusic::control_music(cmd);
 }
 
 pub fn kick_sys() {
@@ -238,36 +254,34 @@ fn spawn_fences(live: Arc<Mutex<Live>>) {
     });
 }
 
-fn spawn_music(live: Arc<Mutex<Live>>) {
-    std::thread::spawn(move || {
-        let np = block_on(crate::domain::qqmusic::qqmusic_now_playing());
-        let skip = live
-            .lock()
-            .ok()
-            .and_then(|g| g.music.clone())
-            .is_some_and(|old| music_unchanged(Some(&old), &np));
-        if skip {
-            return;
-        }
-        let art = np
-            .artwork_path
-            .as_ref()
-            .and_then(|p| image::open(p).ok())
-            .map(|im| {
-                let px = (44.0 * crate::ux_css::zoom()).round().max(44.0) as u32;
-                image::imageops::resize(
-                    &im.to_rgba8(),
-                    px,
-                    px,
-                    image::imageops::FilterType::Triangle,
-                )
-            });
-        if let Ok(mut g) = live.lock() {
-            g.music = Some(np);
-            g.music_art = art.map(std::sync::Arc::new);
-        }
-        mark_plugin("qq-music");
-    });
+/// Runs on the SMTC worker thread via the snapshot sink.
+fn apply_music_snapshot(live: &Arc<Mutex<Live>>, np: QqmusicNowPlaying) {
+    let skip = live
+        .lock()
+        .ok()
+        .and_then(|g| g.music.clone())
+        .is_some_and(|old| music_unchanged(Some(&old), &np));
+    if skip {
+        return;
+    }
+    let art = np
+        .artwork_path
+        .as_ref()
+        .and_then(|p| image::open(p).ok())
+        .map(|im| {
+            let px = (44.0 * crate::ux_css::zoom()).round().max(44.0) as u32;
+            image::imageops::resize(
+                &im.to_rgba8(),
+                px,
+                px,
+                image::imageops::FilterType::Triangle,
+            )
+        });
+    if let Ok(mut g) = live.lock() {
+        g.music = Some(np);
+        g.music_art = art.map(std::sync::Arc::new);
+    }
+    mark_plugin("qq-music");
 }
 
 fn spawn_sys(live: Arc<Mutex<Live>>) {

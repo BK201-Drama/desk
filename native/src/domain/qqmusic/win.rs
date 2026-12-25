@@ -1,13 +1,13 @@
 use super::*;
-#[cfg(windows)]
-use super::{mediakey, smtc};
+use std::time::Duration;
 
 #[cfg(windows)]
 const QQ_EXES: &[&str] = &["QQMusic.exe", "QQMusicApp.exe"];
 
 /// 点播控前：若已退出则后台拉起并等到进程就绪。返回是否刚冷启动。
+/// Runs on the SMTC worker thread (never the UI thread).
 #[cfg(windows)]
-fn ensure_ready_for_control() -> Result<bool, String> {
+pub(super) fn ensure_ready_for_control() -> Result<bool, String> {
     if process_running(QQ_EXES) {
         return Ok(false);
     }
@@ -25,69 +25,6 @@ fn ensure_ready_for_control() -> Result<bool, String> {
         std::thread::sleep(Duration::from_millis(250));
     }
     Err("QQ 音乐启动超时，请确认已安装".into())
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct QqmusicControlResult {
-    /// 本次是否先冷启动了客户端
-    pub cold_started: bool,
-}
-
-pub fn qqmusic_toggle() -> Result<QqmusicControlResult, String> {
-    #[cfg(windows)]
-    {
-        let cold = ensure_ready_for_control()?;
-        // 优先打 QQ 自己的 SMTC，避免全局媒体键打到别的 App
-        if smtc::toggle_play_pause().is_err() {
-            mediakey::toggle()?;
-        }
-        Ok(QqmusicControlResult { cold_started: cold })
-    }
-    #[cfg(not(windows))]
-    {
-        Err("仅 Windows".into())
-    }
-}
-
-pub fn qqmusic_next() -> Result<QqmusicControlResult, String> {
-    #[cfg(windows)]
-    {
-        let cold = ensure_ready_for_control()?;
-        if cold {
-            // 只 TryPlay，绝不用 PlayPause（已在播时 toggle = 暂停）
-            std::thread::sleep(Duration::from_millis(500));
-            let _ = smtc::ensure_playing();
-            std::thread::sleep(Duration::from_millis(300));
-        }
-        if smtc::skip_next().is_err() {
-            mediakey::next()?;
-        }
-        Ok(QqmusicControlResult { cold_started: cold })
-    }
-    #[cfg(not(windows))]
-    {
-        Err("仅 Windows".into())
-    }
-}
-
-pub fn qqmusic_prev() -> Result<QqmusicControlResult, String> {
-    #[cfg(windows)]
-    {
-        let cold = ensure_ready_for_control()?;
-        if cold {
-            std::thread::sleep(Duration::from_millis(500));
-            let _ = smtc::ensure_playing();
-            std::thread::sleep(Duration::from_millis(300));
-        }
-        if smtc::skip_previous().is_err() {
-            mediakey::prev()?;
-        }
-        Ok(QqmusicControlResult { cold_started: cold })
-    }
-    #[cfg(not(windows))]
-    {
-        Err("仅 Windows".into())
-    }
 }
 
 #[cfg(windows)]

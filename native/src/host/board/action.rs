@@ -139,13 +139,13 @@ impl Board {
                 self.overlay = Overlay::None;
             }
             Action::MusicToggle => {
-                let _ = crate::domain::qqmusic::qqmusic_toggle();
+                crate::plugin::fetch::control_music(crate::plugin::fetch::MusicControl::Toggle);
             }
             Action::MusicNext => {
-                let _ = crate::domain::qqmusic::qqmusic_next();
+                crate::plugin::fetch::control_music(crate::plugin::fetch::MusicControl::Next);
             }
             Action::MusicPrev => {
-                let _ = crate::domain::qqmusic::qqmusic_prev();
+                crate::plugin::fetch::control_music(crate::plugin::fetch::MusicControl::Prev);
             }
             Action::MusicLaunch => {
                 let _ = crate::domain::qqmusic::qqmusic_launch();

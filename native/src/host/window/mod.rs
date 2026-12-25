@@ -18,12 +18,13 @@ pub(crate) use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 pub(crate) use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, LoadCursorW,
-    MsgWaitForMultipleObjects, PeekMessageW, PostQuitMessage, RegisterClassW, SetCursor,
+    MsgWaitForMultipleObjects, PeekMessageW, PostMessageW, PostQuitMessage, RegisterClassW,
+    SetCursor,
     ShowWindow, SystemParametersInfoW, TranslateMessage, UnregisterClassW, UpdateLayeredWindow,
     CS_HREDRAW, CS_VREDRAW, HTCLIENT, IDC_ARROW, IDC_HAND, MSG, PM_REMOVE, QS_ALLINPUT,
     SPI_GETWHEELSCROLLLINES, SPI_GETWORKAREA, SW_SHOWNOACTIVATE,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, ULW_ALPHA, WM_CHAR, WM_DESTROY, WM_HOTKEY, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NULL, WM_PAINT,
     WM_RBUTTONUP, WM_SETCURSOR, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_POPUP,
 };
@@ -170,15 +171,29 @@ pub fn is_dirty() -> bool {
     DIRTY.load(Ordering::SeqCst)
 }
 
+/// Background workers mark DIRTY from other threads; wake `MsgWaitForMultipleObjects`
+/// so the frame lands immediately instead of waiting for the next tick.
+fn wake_message_loop() {
+    let raw = HWND_RAW.load(Ordering::SeqCst);
+    if raw == 0 {
+        return;
+    }
+    unsafe {
+        let _ = PostMessageW(HWND(raw as *mut _), WM_NULL, WPARAM(0), LPARAM(0));
+    }
+}
+
 /// Full-board redraw: slot / glass / overlay / fence structure / theme.
 pub fn request_repaint() {
     DIRTY.store(true, Ordering::SeqCst);
     FULL_DIRTY.store(true, Ordering::SeqCst);
+    wake_message_loop();
 }
 
 /// Partial: union of `Board.partial_rect`. Does not set `FULL_DIRTY`.
 pub fn request_partial() {
     DIRTY.store(true, Ordering::SeqCst);
+    wake_message_loop();
 }
 
 pub(crate) fn profile_enabled() -> bool {
